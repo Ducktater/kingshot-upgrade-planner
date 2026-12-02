@@ -166,7 +166,7 @@ const CONFIG = {
     strategies: [
       { id: 'A', name: 'Strategy A', monday: 1,  otherDays: 1, extraAboveGoal: true },
       { id: 'B', name: 'Strategy B', monday: 14, otherDays: 1, extraAboveGoal: true },
-      { id: 'C', name: 'Strategy C', monday: 20, otherDays: 1, extraAboveGoal: false },
+      { id: 'C', name: 'Strategy C', monday: 20, otherDays: 1, extraAboveGoal: true },
     ],
   },
 };
