@@ -1,0 +1,174 @@
+// =====================================================================
+//  KINGSHOT UPGRADE PLANNER - SETTINGS
+//
+//  Edit the numbers in this file, save it, then reload index.html.
+//  You can also change every number on the page itself.
+//  - "What I own" on the page is saved in the browser (localStorage).
+//    The page uses the saved values. The inventory below is used only
+//    when nothing is saved (or for an item that has no saved value).
+//  - The charm levels and gear levels on the page are also saved.
+//    A saved list replaces the full list below. The lists below are
+//    used only when nothing is saved.
+//  - Changes to exchanges on the page are temporary.
+//  Click "Reset to config.js" to delete the saved values and load this
+//  file again.
+// =====================================================================
+
+const CONFIG = {
+
+  // ---- What you own now ----------------------------------------------
+  inventory: {
+    dragonEssence:  0,
+    charmDesigns:   5,
+    charmBooks:     74,
+    artisanVisions: 678,
+    threads:        3442,
+    satin:          282000,
+    warChantChests: 12,      // War Chant Custom Chests
+    allianceTokens: 0,       // Alliance Championship Tokens
+    relicCoins:     0,       // Swordland Relic Coins
+    tidalStones:    0,       // Tidal Stones
+    trialCrystals:  0,       // Trial Crystals
+    harvestChests:  0,       // Harvest Custom Chests
+  },
+
+  // ---- Which currencies to keep ------------------------------------------
+  // Many plans can give the same upgrades. Then the calculator spends as
+  // little as possible of the first currency in this list, then of the
+  // second, and so on. Put the currency you value most at the top.
+  savePriority: [
+    'trialCrystals',
+    'allianceTokens',
+    'dragonEssence',
+    'warChantChests',
+    'harvestChests',
+    'relicCoins',
+    'tidalStones',
+  ],
+
+  // ---- Charm upgrades, in the order you must do them --------------------
+  // Remove a line when you finish that level. Add lines for new levels.
+  charmLevels: [
+    { level: '1',  charmBooks: 200, charmDesigns: 400 },
+    { level: '2',  charmBooks: 200, charmDesigns: 400 },
+    { level: '3',  charmBooks: 200, charmDesigns: 400 },
+    { level: '4',  charmBooks: 200, charmDesigns: 400 },
+    { level: '5',  charmBooks: 200, charmDesigns: 400 },
+    { level: '6',  charmBooks: 200, charmDesigns: 400 },
+    { level: '7',  charmBooks: 200, charmDesigns: 400 },
+    { level: '8',  charmBooks: 200, charmDesigns: 400 },
+    { level: '9',  charmBooks: 200, charmDesigns: 400 },
+    { level: '10', charmBooks: 200, charmDesigns: 400 },
+  ],
+
+  // ---- Gear upgrades, in the order you must do them ---------------------
+  // Remove a line when you finish that level. Add lines for new levels.
+  gearLevels: [
+    { level: '1',  satin: 30000, threads: 300, artisanVisions: 55 },
+    { level: '2',  satin: 30000, threads: 300, artisanVisions: 55 },
+    { level: '3',  satin: 32000, threads: 320, artisanVisions: 55 },
+    { level: '4',  satin: 32000, threads: 320, artisanVisions: 55 },
+    { level: '5',  satin: 35000, threads: 340, artisanVisions: 55 },
+    { level: '6',  satin: 35000, threads: 340, artisanVisions: 55 },
+    { level: '7',  satin: 38000, threads: 390, artisanVisions: 55 },
+    { level: '8',  satin: 38000, threads: 390, artisanVisions: 55 },
+    { level: '9',  satin: 43000, threads: 430, artisanVisions: 75 },
+    { level: '10', satin: 43000, threads: 430, artisanVisions: 75 },
+  ],
+
+  // ---- Exchanges ---------------------------------------------------------
+  // from:     the item you give.
+  // give:     how many "from" items one exchange takes.
+  // to, get:  the item you get, and how many one exchange gives.
+  //           For an exchange that gives more than one item, leave out
+  //           "to" and write the items in get, for example:
+  //           get: { artisanVisions: 1, threads: 4, satin: 400 }
+  // maxGive:  the most "from" items you can put into this exchange in total.
+  // maxTimes: the most times you can do this exchange.
+  // No maxGive and no maxTimes: no limit (only what you own limits it).
+  // You can add new exchanges. Each item name must also be in inventory.
+  exchanges: {
+    booksToDesigns:   { from: 'charmBooks',     to: 'charmDesigns',   give: 2,  get: 1,     maxGive: 1000 },
+    visionsToThreads: { from: 'artisanVisions', to: 'threads',        give: 1,  get: 3,     maxGive: 500 },
+    visionsToSatin:   { from: 'artisanVisions', to: 'satin',          give: 1,  get: 300,   maxGive: 500 },
+    threadsToVisions: { from: 'threads',        to: 'artisanVisions', give: 10, get: 1,     maxGive: 50 },
+    threadsToSatin:   { from: 'threads',        to: 'satin',          give: 1,  get: 50,    maxGive: 1000 },
+
+    essenceToVisions: { from: 'dragonEssence',  to: 'artisanVisions', give: 40, get: 20,    maxTimes: 100 },
+    essenceToThreads: { from: 'dragonEssence',  to: 'threads',        give: 40, get: 100,   maxTimes: 100 },
+    essenceToSatin:   { from: 'dragonEssence',  to: 'satin',          give: 40, get: 10000, maxTimes: 100 },
+    essenceToDesigns: { from: 'dragonEssence',  to: 'charmDesigns',   give: 80, get: 32,    maxTimes: 100 },
+    essenceToBooks:   { from: 'dragonEssence',  to: 'charmBooks',     give: 80, get: 32,    maxTimes: 100 },
+
+    chestToVisions:   { from: 'warChantChests', to: 'artisanVisions', give: 1,  get: 6 },
+    chestToDesigns:   { from: 'warChantChests', to: 'charmDesigns',   give: 1,  get: 4 },
+    chestToBooks:     { from: 'warChantChests', to: 'charmBooks',     give: 1,  get: 4 },
+
+    harvestChestToVisions:   { from: 'harvestChests', to: 'artisanVisions', give: 1,  get: 5 },
+    harvestChestToVisions:   { from: 'harvestChests', to: 'threads', give: 1,  get: 25 },
+    harvestChestToVisions:   { from: 'harvestChests', to: 'satin', give: 1,  get: 2500 },
+    harvestChestToDesigns:   { from: 'harvestChests', to: 'charmDesigns',   give: 1,  get: 4 },
+    harvestChestToBooks:     { from: 'harvestChests', to: 'charmBooks',     give: 1,  get: 4 },
+
+    tokensToSatin:    { from: 'allianceTokens', to: 'satin',          give: 1,   get: 1, maxTimes: 10000 },
+    tokensToThreads:  { from: 'allianceTokens', to: 'threads',        give: 100, get: 1, maxTimes: 100 },
+    tokensToVisions:  { from: 'allianceTokens', to: 'artisanVisions', give: 500, get: 1, maxTimes: 5 },
+
+    coinsToSatin:     { from: 'relicCoins',     to: 'satin',          give: 1,   get: 1, maxTimes: 5000 },
+    coinsToThreads:   { from: 'relicCoins',     to: 'threads',        give: 100, get: 1, maxTimes: 50 },
+    coinsToVisions:   { from: 'relicCoins',     to: 'artisanVisions', give: 500, get: 1, maxTimes: 30 },
+    coinsToDesigns:   { from: 'relicCoins',     to: 'charmDesigns',   give: 500, get: 1, maxTimes: 50 },
+    coinsToBooks:     { from: 'relicCoins',     to: 'charmBooks',     give: 500, get: 1, maxTimes: 25 },
+
+    stonesToSatin:    { from: 'tidalStones',    to: 'satin',          give: 1,   get: 1, maxTimes: 2500 },
+    stonesToThreads:  { from: 'tidalStones',    to: 'threads',        give: 100, get: 1, maxTimes: 25 },
+    stonesToVisions:  { from: 'tidalStones',    to: 'artisanVisions', give: 500, get: 1, maxTimes: 15 },
+    stonesToDesigns:  { from: 'tidalStones',    to: 'charmDesigns',   give: 500, get: 1, maxTimes: 20 },
+    stonesToBooks:    { from: 'tidalStones',    to: 'charmBooks',     give: 500, get: 1, maxTimes: 10 },
+
+    crystalsToDesigns:{ from: 'trialCrystals',  to: 'charmDesigns',   give: 250, get: 1, maxTimes: 40 },
+    crystalsToBooks:  { from: 'trialCrystals',  to: 'charmBooks',     give: 250, get: 1, maxTimes: 40 },
+    crystalsToBundle: { from: 'trialCrystals',  give: 500, get: { artisanVisions: 1, threads: 4, satin: 400 }, maxTimes: 20 },
+  },
+
+  goals: {
+    tg9:            { tg: 1260, ttg: 180, days: 0, description: 'TG9' },
+    tg9withTroops:  { tg: 2961, ttg: 417, days: 0, description: 'TG9 with troops' },
+    tg10:           { tg: 4851, ttg: 880, days: 0, description: 'TG10' },
+    tg10withTroops: { tg: 6969, ttg: 1441, days: 0, description: 'TG 10 with troops' },
+    complete:       { tg: 9767, ttg: 2050, days: 0, description: 'TG 10 everything' },
+  },
+
+  // ---- TG → TTG planner (second tab) ---------------------------------------
+  // The values on the page are saved in the browser. The values below are
+  // used only when nothing is saved, or after "Reset to config.js" on that tab.
+  tgPlanner: {
+    owned:       { tg: 0, ttg: 0 },      // What you own now.
+    dailyIncome: 45,                     // TG you get each day.
+    goal:        { tg: 6969, ttg: 1441 },
+
+    // The conversion tiers. The tier count resets every Monday at 00:00.
+    // count:   how many conversions this tier has each week.
+    // cost:    TG for one conversion.
+    // rewards: [TTG you get, chance]. The chances of a tier must add up to 1.
+    tiers: [
+      { count: 20, cost: 20, rewards: [[1, 0.65], [2, 0.25], [3, 0.10]] },
+      { count: 20, cost: 50, rewards: [[2, 0.85], [3, 0.15]] },
+    ],
+
+    // The first conversion of each day costs this much less (0.5 = 50% off).
+    firstOfDayDiscount: 0.5,
+
+    // Conversions per day for each strategy.
+    // extraAboveGoal: true = when TG has reached the TG goal, do extra
+    //   conversions each day while TG stays at or above the goal. From then
+    //   on, no conversion (planned or extra) may take TG below the goal.
+    strategies: [
+      { id: 'A', name: 'Strategy A', monday: 1,  otherDays: 1, extraAboveGoal: true },
+      { id: 'B', name: 'Strategy B', monday: 14, otherDays: 1, extraAboveGoal: true },
+      { id: 'C', name: 'Strategy C', monday: 20, otherDays: 1, extraAboveGoal: false },
+    ],
+  },
+};
+
+CONFIG.tgPlanner.goal = CONFIG.goals.tg10;

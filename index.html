@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kingshot Upgrade Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Kingshot Upgrade Planner</h1>
+    <nav class="tabs" role="tablist" aria-label="Planner">
+      <button type="button" role="tab" id="tab-btn-upgrades" aria-controls="tab-upgrades" aria-selected="true">Upgrades</button>
+      <button type="button" role="tab" id="tab-btn-tg" aria-controls="tab-tg" aria-selected="false">TG → TTG</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="tab-upgrades" role="tabpanel" aria-labelledby="tab-btn-upgrades">
+    <p class="muted intro">Finds the exchanges that give the most upgrades. Defaults come from <code>config.js</code>. The browser remembers what you own and your charm and gear levels.</p>
+
+    <section id="results-section">
+      <div class="section-head">
+        <h2>Results</h2>
+        <span id="status" class="muted"></span>
+      </div>
+      <div id="error" class="error" hidden></div>
+      <div id="results" class="cards"></div>
+      <details class="panel">
+        <summary>All charm / gear mixes</summary>
+        <p class="muted">For each number of charm levels: the most gear levels the remaining currencies allow.</p>
+        <table id="tradeoff"></table>
+      </details>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Inputs</h2>
+        <button id="reset" type="button">Reset to config.js</button>
+      </div>
+      <div class="inputs">
+        <div class="panel">
+          <h3>What I own</h3>
+          <div id="inventory" class="fields"></div>
+        </div>
+        <div class="panel">
+          <h3>Next charm upgrades (in order)</h3>
+          <div class="scroll"><table id="charms"></table></div>
+          <button id="add-charm-level" class="add-level" type="button">Add level</button>
+        </div>
+        <div class="panel wide">
+          <h3>Next gear upgrades (in order)</h3>
+          <div class="scroll"><table id="gear"></table></div>
+          <button id="add-gear-level" class="add-level" type="button">Add level</button>
+        </div>
+        <div class="panel wide">
+          <h3>Exchanges</h3>
+          <div class="scroll"><table id="exchanges"></table></div>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <div id="tab-tg" role="tabpanel" aria-labelledby="tab-btn-tg" hidden>
+      <p class="muted intro">Projects when you reach the TG and TTG goals with 3 conversion strategies. The projection uses the expected (average) TTG of each conversion. Defaults come from <code>config.js</code>. The browser remembers your inputs.</p>
+
+      <section>
+        <div class="section-head">
+          <h2>Inputs</h2>
+          <button id="tg-reset" type="button">Reset to config.js</button>
+        </div>
+        <div class="inputs">
+          <div class="panel">
+            <h3>What I own</h3>
+            <div class="fields">
+              <label for="tg-own-tg">TG <input id="tg-own-tg" type="number" min="0" step="1"></label>
+              <label for="tg-own-ttg">TTG <input id="tg-own-ttg" type="number" min="0" step="1"></label>
+              <label for="tg-income">Daily TG income <input id="tg-income" type="number" min="0" step="1"></label>
+            </div>
+            <h3 class="sub">Goal</h3>
+            <div class="fields">
+              <label for="tg-goal-ddl">Goal <select id="ddlTgGoal"></select></label>
+              <label for="tg-goal-tg">TG <input id="tg-goal-tg" type="number" min="0" step="1"></label>
+              <label for="tg-goal-ttg">TTG <input id="tg-goal-ttg" type="number" min="0" step="1"></label>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Today</h3>
+            <div class="fields">
+              <label class="check" for="tg-income-in"><input id="tg-income-in" type="checkbox"> I have already added today's TG income</label>
+              <label class="check" for="tg-conv-done"><input id="tg-conv-done" type="checkbox"> I have already done my daily conversion(s)</label>
+            </div>
+            <p id="tg-today" class="muted small"></p>
+            <p class="muted small">The page assumes that you followed each strategy since Monday. It uses that to find the tier and the cost of the next conversion. On a new day, both boxes are checked again.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Results</h2>
+        </div>
+        <div id="tg-error" class="error" hidden></div>
+        <div id="tg-results" class="cards"></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Timeline</h2>
+          <div id="tg-view" class="segmented" role="group" aria-label="Strategy for the timeline"></div>
+        </div>
+        <p id="tg-timeline-note" class="muted"></p>
+        <div class="panel"><div class="scroll"><table id="tg-timeline"></table></div></div>
+      </section>
+
+      <details class="panel">
+        <summary>How the projection works</summary>
+        <ul class="rules">
+          <li>Each day starts with the daily TG income. Then the strategy does its conversions for that day.</li>
+          <li>Each conversion gives the expected TTG of its tier. The real result is random, so the real dates can be earlier or later.</li>
+          <li>For the current week, the page assumes that you followed each strategy since Monday. When "I have already done my daily conversion(s)" is checked, today's conversions also count, and the projection does no conversions today.</li>
+          <li>The tier count resets every Monday at 00:00 (your local time). A new day starts at 00:00 (your local time).</li>
+          <li>The first conversion of each day gets the discount, in any tier.</li>
+          <li>When you do not have enough TG for the next conversion, the strategy stops for that day.</li>
+          <li>Strategies A and B: when TG reaches its goal, no conversion may take TG below the goal from then on. After the planned conversions of the day, the strategy does extra conversions while TG stays at or above the goal. Extra conversions use the next tier step of the week, the same as planned ones.</li>
+          <li>When TTG reaches its goal, the strategy stops converting. TG then grows until it reaches its goal.</li>
+          <li>The goal is reached on the first day that ends with both goals reached.</li>
+        </ul>
+      </details>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="solver.js"></script>
+  <script src="app.js"></script>
+  <script src="tg.js"></script>
+</body>
+</html>
