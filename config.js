@@ -154,6 +154,8 @@ const CONFIG = {
     tiers: [
       { count: 20, cost: 20, rewards: [[1, 0.65], [2, 0.25], [3, 0.10]] },
       { count: 20, cost: 50, rewards: [[2, 0.85], [3, 0.15]] },
+      { count: 20, cost: 100, rewards: [[3, 0.85], [4, 0.125], [5, 0.02], [6, 0.005]] },
+      { count: 20, cost: 130, rewards: [[3, 0.75], [4, 0.15], [5, 0.05], [6, 0.03], [7, 0.01], [8, 0.005], [9, 0.005]] },
     ],
 
     // The first conversion of each day costs this much less (0.5 = 50% off).
