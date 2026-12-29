@@ -9,6 +9,8 @@
 // exchange in config.js works, also exchanges that give several items.
 //
 // Levels must be done in order: "c charm levels" means the first c levels.
+// Each level is { gain, ...cost for each item }. gain is the stat score (or
+// the event points) of the level. The best plan has the highest total gain.
 // Works in the browser (window.Solver), in a Web Worker (self.Solver) and in
 // Node (module.exports).
 //
@@ -20,7 +22,10 @@ function KingshotSolverModule(root) {
 
   const EPS = 1e-9;          // Smallest number the simplex treats as non-zero.
   const INT_EPS = 1e-6;      // How close to a whole number counts as whole.
-  const NODE_LIMIT = 200000; // Safety stop for branch and bound.
+  // Step limits for branch and bound. Each limit is tried with every branching
+  // order in BRANCH_ORDERS before the next, larger limit.
+  const NODE_LIMITS = [1000, 5000, 15000];
+  const NOT_COST = new Set(['level', 'gain']); // Level fields that are not a cost.
 
   // How many times an exchange may run. No limit set means no limit.
   function lotCap(ex) {
@@ -144,61 +149,92 @@ function KingshotSolverModule(root) {
 
   // Minimise cost·x over whole numbers x with 0 <= x <= hi and the rows.
   // With firstOnly, stop at the first whole-number solution.
-  // Returns { x, obj } or null.
-  function intSolve(costIn, rows, n, hi, firstOnly) {
+  // start (optional): a known whole-number solution that meets all rows. The
+  // search then only looks for better ones.
+  // Returns { x, obj, exact } or null (no solution). exact is false when the
+  // search stopped early: then x is valid, but a better solution can exist.
+  // x is null when the search stopped before it found any solution.
+  function intSolve(costIn, rows, n, hi, firstOnly, start) {
     const intCost = costIn.every(Number.isInteger);
     // Divide whole-number costs by their common divisor. Then every possible
     // objective value is a whole number apart, which lets the search skip
     // more branches (for example, Dragon Essence costs 40 and 80 become 1 and 2).
     const div = intCost ? costIn.reduce((d, v) => gcd(d, Math.abs(v)), 0) || 1 : 1;
     const cost = costIn.map(v => v / div);
-    let best = null, nodes = 0;
-    const stack = [{ lo: new Array(n).fill(0), hi: hi.slice() }];
-    while (stack.length) {
-      const nd = stack.pop();
-      if (++nodes > NODE_LIMIT) throw new Error('The calculation is too large. Lower some exchange limits.');
-      // Shift the variables so that each one starts at 0: x = lo + y.
-      const lrows = rows.map(r => ({ a: r.a, op: r.op, b: r.b - dot(r.a, nd.lo) }));
-      for (let j = 0; j < n; j++) {
-        if (!Number.isFinite(nd.hi[j])) continue;
-        const a = new Array(n).fill(0);
-        a[j] = 1;
-        lrows.push({ a, op: '<=', b: nd.hi[j] - nd.lo[j] });
+    // The largest amount that each variable moves in any row.
+    const size = cost.map((_, j) => rows.reduce((m, r) => Math.max(m, Math.abs(r.a[j])), 0));
+    let best = start ? { x: start, obj: dot(cost, start) } : null;
+    // Which fractional variable to branch on first: the highest score wins
+    // (d = distance from a whole number). No order is fast for every case: one
+    // can need 20 steps where another needs more than 20000. So try them in
+    // turn. Each try keeps the best solution of the tries before it.
+    const BRANCH_ORDERS = [
+      (j, d) => size[j] + d,                 // Largest amounts first.
+      (j, d) => size[j] + d - cost[j] * 1e6, // Cheapest first, then largest.
+      (j, d) => size[j] * d,
+      (j, d) => d,                           // Furthest from a whole number.
+    ];
+    // A search for any solution (firstOnly) runs many times, so it stops earlier.
+    for (const limit of firstOnly ? NODE_LIMITS.slice(0, 2) : NODE_LIMITS) {
+      for (const score of BRANCH_ORDERS) {
+        if (search(score, limit)) return best && { x: best.x, obj: best.obj * div, exact: true };
       }
-      const sol = simplex(cost, lrows, n);
-      if (!sol) continue;
-      const x = sol.x.map((v, j) => v + nd.lo[j]);
-      const obj = dot(cost, x);
-      if (best) {
-        const bound = intCost ? Math.ceil(obj - INT_EPS) : obj;
-        if (bound >= best.obj - (intCost ? 0 : EPS)) continue;
-      }
-      // Branch on the variable that is furthest from a whole number.
-      let jb = -1, far = INT_EPS;
-      for (let j = 0; j < n; j++) {
-        const d = Math.abs(x[j] - Math.round(x[j]));
-        if (d > far) { far = d; jb = j; }
-      }
-      if (jb < 0) {
-        const xi = x.map(Math.round);
-        if (!rows.every(r => r.op === '>=' ? dot(r.a, xi) >= r.b - INT_EPS : dot(r.a, xi) <= r.b + INT_EPS)) {
-          throw new Error('Rounding error in the solver.');
-        }
-        best = { x: xi, obj: dot(cost, xi) };
-        if (firstOnly) break;
-        continue;
-      }
-      const f = Math.floor(x[jb]);
-      const down = { lo: nd.lo, hi: nd.hi.slice() };
-      down.hi[jb] = f;
-      const up = { lo: nd.lo.slice(), hi: nd.hi };
-      up.lo[jb] = f + 1;
-      const okUp = up.lo[jb] <= up.hi[jb];
-      // Push the closer side last, so it runs first.
-      if (x[jb] - f < 0.5) { if (okUp) stack.push(up); stack.push(down); }
-      else { stack.push(down); if (okUp) stack.push(up); }
     }
-    return best && { x: best.x, obj: best.obj * div };
+    if (!best) return { x: null, exact: false };
+    return { x: best.x, obj: best.obj * div, exact: false };
+
+    // One try. Returns true when it is complete, so that `best` is proven.
+    function search(score, limit) {
+      let nodes = 0;
+      const stack = [{ lo: new Array(n).fill(0), hi: hi.slice() }];
+      while (stack.length) {
+        const nd = stack.pop();
+        if (++nodes > limit) return false;
+        // Shift the variables so that each one starts at 0: x = lo + y.
+        const lrows = rows.map(r => ({ a: r.a, op: r.op, b: r.b - dot(r.a, nd.lo) }));
+        for (let j = 0; j < n; j++) {
+          if (!Number.isFinite(nd.hi[j])) continue;
+          const a = new Array(n).fill(0);
+          a[j] = 1;
+          lrows.push({ a, op: '<=', b: nd.hi[j] - nd.lo[j] });
+        }
+        const sol = simplex(cost, lrows, n);
+        if (!sol) continue;
+        const x = sol.x.map((v, j) => v + nd.lo[j]);
+        const obj = dot(cost, x);
+        if (best) {
+          const bound = intCost ? Math.ceil(obj - INT_EPS) : obj;
+          if (bound >= best.obj - (intCost ? 0 : EPS)) continue;
+        }
+        // Branch on the fractional variable with the highest score.
+        let jb = -1, top = 0;
+        for (let j = 0; j < n; j++) {
+          const d = Math.abs(x[j] - Math.round(x[j]));
+          if (d <= INT_EPS) continue;
+          const sc = score(j, d);
+          if (jb < 0 || sc > top) { top = sc; jb = j; }
+        }
+        if (jb < 0) {
+          const xi = x.map(Math.round);
+          if (!rows.every(r => r.op === '>=' ? dot(r.a, xi) >= r.b - INT_EPS : dot(r.a, xi) <= r.b + INT_EPS)) {
+            throw new Error('Rounding error in the solver.');
+          }
+          best = { x: xi, obj: dot(cost, xi) };
+          if (firstOnly) return true;
+          continue;
+        }
+        const f = Math.floor(x[jb]);
+        const down = { lo: nd.lo, hi: nd.hi.slice() };
+        down.hi[jb] = f;
+        const up = { lo: nd.lo.slice(), hi: nd.hi };
+        up.lo[jb] = f + 1;
+        const okUp = up.lo[jb] <= up.hi[jb];
+        // Push the closer side last, so it runs first.
+        if (x[jb] - f < 0.5) { if (okUp) stack.push(up); stack.push(down); }
+        else { stack.push(down); if (okUp) stack.push(up); }
+      }
+      return true;
+    }
   }
 
   function gcd(a, b) {
@@ -211,7 +247,7 @@ function KingshotSolverModule(root) {
   function levelCostItems(cfg) {
     const s = new Set();
     for (const lv of cfg.charmLevels.concat(cfg.gearLevels)) {
-      for (const k in lv) if (k !== 'level') s.add(k);
+      for (const k in lv) if (!NOT_COST.has(k)) s.add(k);
     }
     return s;
   }
@@ -227,6 +263,11 @@ function KingshotSolverModule(root) {
     const has = new Set(items);
     for (const k of levelCostItems(cfg)) {
       if (!has.has(k)) throw new Error('Upgrade cost uses "' + k + '", which is not in inventory.');
+    }
+    const cost = levelCostItems(cfg);
+    for (const k of cfg.useUp || []) {
+      if (!has.has(k)) throw new Error('useUp in config.js has "' + k + '", which is not in inventory.');
+      if (cost.has(k)) throw new Error('useUp in config.js has "' + k + '", but upgrades need that item.');
     }
     const exs = [];
     for (const key in cfg.exchanges) {
@@ -245,7 +286,7 @@ function KingshotSolverModule(root) {
   function needs(cfg, c, g) {
     const need = {};
     for (const lv of cfg.charmLevels.slice(0, c).concat(cfg.gearLevels.slice(0, g))) {
-      for (const k in lv) if (k !== 'level') need[k] = (need[k] || 0) + lv[k];
+      for (const k in lv) if (!NOT_COST.has(k)) need[k] = (need[k] || 0) + lv[k];
     }
     return need;
   }
@@ -260,15 +301,19 @@ function KingshotSolverModule(root) {
     }));
   }
 
-  // The order of goals after "most upgrades": spend as little as possible of
+  // The order of goals after "highest gain": spend as much as possible of
+  // each item in useUp (temporary currencies). Then spend as little as possible of
   // each item in savePriority (first item first), then of the other source
   // items, then do as few exchanges as possible.
   function stageCosts(cfg, model) {
-    const order = [];
+    const useUp = cfg.useUp || [], order = [];
     for (const k of (cfg.savePriority || []).concat(sourceItems(cfg))) {
-      if (!order.includes(k) && model.exs.some(e => e.from === k)) order.push(k);
+      if (!useUp.includes(k) && !order.includes(k) && model.exs.some(e => e.from === k)) order.push(k);
     }
-    const stages = order.map(item => model.exs.map(e => (e.from === item ? e.give : 0)));
+    const spend = (item, sign) => model.exs.map(e => (e.from === item ? sign * e.give : 0));
+    // The least of a negative amount is the most spent.
+    const stages = useUp.filter(k => model.exs.some(e => e.from === k)).map(k => spend(k, -1))
+      .concat(order.map(k => spend(k, 1)));
     stages.push(model.exs.map(() => 1));
     return stages;
   }
@@ -308,9 +353,9 @@ function KingshotSolverModule(root) {
       .concat(cfg.gearLevels.slice(0, g).map(lv => ['gear', lv]));
     for (const [what, lv] of levels) {
       for (const k in lv) {
-        if (k === 'level') continue;
+        if (NOT_COST.has(k)) continue;
         inv[k] -= lv[k];
-        if (inv[k] < 0) throw new Error('Plan runs out of ' + k + ' at ' + what + ' level ' + lv.level);
+        if (inv[k] < 0) throw new Error('Plan runs out of ' + k + ' at a ' + what + ' level');
       }
     }
 
@@ -329,9 +374,15 @@ function KingshotSolverModule(root) {
     const C = cfg.charmLevels.length, G = cfg.gearLevels.length;
 
     const memo = new Map();
+    let sure = true; // False when a search for a solution stopped early.
+    // Any solution for c charm and g gear levels, or null if none is found.
     function feasible(c, g) {
       const key = c + ',' + g;
-      if (!memo.has(key)) memo.set(key, intSolve(zero, itemRows(cfg, model, c, g), n, model.hi, true) !== null);
+      if (!memo.has(key)) {
+        let r = intSolve(zero, itemRows(cfg, model, c, g), n, model.hi, true);
+        if (r && !r.x) { sure = false; r = null; }
+        memo.set(key, r);
+      }
       return memo.get(key);
     }
 
@@ -340,29 +391,40 @@ function KingshotSolverModule(root) {
     const stages = stageCosts(cfg, model);
     function plan(c, g) {
       const rows = itemRows(cfg, model, c, g);
-      let sol = null;
+      let sol = feasible(c, g), exact = true;
+      if (!sol) throw new Error('No plan for ' + c + ' charm and ' + g + ' gear levels.');
       for (const cost of stages) {
-        sol = intSolve(cost, rows, n, model.hi, false);
-        if (!sol) throw new Error('No plan for ' + c + ' charm and ' + g + ' gear levels.');
+        sol = intSolve(cost, rows, n, model.hi, false, sol.x);
+        if (!sol.exact) exact = false;
         rows.push({ a: cost, op: '<=', b: sol.obj });
       }
-      return buildPlan(cfg, model, c, g, sol.x);
+      return Object.assign(buildPlan(cfg, model, c, g, sol.x), { exact, gain: gainOf(c, g) });
     }
 
     // Fewer levels never cost more. So for each charm count, the most gear
-    // levels can only go down as the charm count goes up.
+    // levels can only go down as the charm count goes up. Find it by halving.
     const frontier = [];
     let g = G;
     for (let c = 0; c <= C; c++) {
-      while (g >= 0 && !feasible(c, g)) g--;
-      if (g < 0) break;
+      if (!feasible(c, g)) {
+        if (!feasible(c, 0)) break;
+        let lo = 0, hi = g; // lo is possible, hi is not.
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (feasible(c, mid)) lo = mid; else hi = mid;
+        }
+        g = lo;
+      }
       frontier.push({ c, g });
     }
 
-    // Rank: most upgrades, then more charm levels.
+    // Rank: highest gain, then more charm levels.
+    const sums = list => list.reduce((s, lv) => (s.push(s[s.length - 1] + lv.gain), s), [0]);
+    const charmGain = sums(cfg.charmLevels), gearGain = sums(cfg.gearLevels);
+    const gainOf = (c, g) => charmGain[c] + gearGain[g];
     let best = frontier[0];
     for (const f of frontier) {
-      if (f.c + f.g > best.c + best.g || (f.c + f.g === best.c + best.g && f.c > best.c)) best = f;
+      if (gainOf(f.c, f.g) >= gainOf(best.c, best.g) - EPS) best = f;
     }
 
     const plans = new Map();
@@ -372,16 +434,19 @@ function KingshotSolverModule(root) {
       return plans.get(key);
     };
 
-    const tradeoff = frontier.map(f => {
-      const p = getPlan(f.c, f.g);
-      return { charms: f.c, gear: f.g, total: f.c + f.g, used: p.used };
-    });
+    // The projection of later events needs only the best plan.
+    if (cfg.bestOnly) return { combined: getPlan(best.c, best.g), sure };
+
+    const tradeoff = frontier.map(f => ({ charms: f.c, gear: f.g, gain: gainOf(f.c, f.g) }));
     const maxC = frontier[frontier.length - 1].c, maxG = frontier[0].g;
     return {
       combined: getPlan(best.c, best.g),
-      charmsOnly: getPlan(maxC, 0),
-      gearOnly: getPlan(0, maxG),
+      // As many charm levels as possible, then gear with the rest. And the
+      // other way around.
+      charmsFirst: getPlan(maxC, frontier[frontier.length - 1].g),
+      gearFirst: getPlan(Math.max(...frontier.filter(f => f.g === maxG).map(f => f.c)), maxG),
       tradeoff,
+      sure,
       sources: sourceItems(cfg),
     };
   }

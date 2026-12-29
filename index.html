@@ -17,19 +17,37 @@
 
   <main>
     <div id="tab-upgrades" role="tabpanel" aria-labelledby="tab-btn-upgrades">
-    <p class="muted intro">Finds the exchanges that give the most upgrades. Defaults come from <code>config.js</code>. The browser remembers what you own and your charm and gear levels.</p>
+    <p class="muted intro">Finds the upgrades and exchanges that give the most strength or KvK points. Defaults come from <code>config.js</code>. The browser remembers what you own, your levels and your lists.</p>
 
     <section id="results-section">
       <div class="section-head">
         <h2>Results</h2>
         <span id="status" class="muted"></span>
       </div>
+      <div class="goal-bar"><div id="goal" class="segmented" role="group" aria-label="Goal"></div><span id="goal-hint" class="muted"></span></div>
       <div id="error" class="error" hidden></div>
       <div id="results" class="cards"></div>
       <details class="panel">
         <summary>All charm / gear mixes</summary>
-        <p class="muted">For each number of charm levels: the most gear levels the remaining currencies allow.</p>
+        <p class="muted">For each number of charm steps: the most gear steps the remaining currencies allow. The page picks the mix with the highest gain.</p>
         <table id="tradeoff"></table>
+      </details>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Projection</h2>
+        <div id="project-events" class="segmented" role="group" aria-label="Number of events"></div>
+      </div>
+      <p class="muted">Your gear and charms if you buy the best mix at each monthly event. Event 1 is the plan above. <span id="project-status"></span></p>
+      <div id="projection" hidden>
+        <div class="panel"><div id="project-pieces" class="pieces"></div></div>
+        <div class="panel project-stats"><div class="scroll"><table id="project-stats"></table></div></div>
+      </div>
+      <details class="panel">
+        <summary>What I earn before each next event</summary>
+        <p class="muted">An empty field uses the amount from "What I own". Temporary currencies ("use up") count as 0. Leftovers go to the next event, and all exchange limits start again.</p>
+        <div id="income" class="fields income"></div>
       </details>
     </section>
 
@@ -44,14 +62,42 @@
           <div id="inventory" class="fields"></div>
         </div>
         <div class="panel">
-          <h3>Next charm upgrades (in order)</h3>
-          <div class="scroll"><table id="charms"></table></div>
-          <button id="add-charm-level" class="add-level" type="button">Add level</button>
+          <h3>My stats from gear and charms</h3>
+          <table id="my-stats"></table>
+          <p class="muted small">Compare these numbers with the game to check your levels.</p>
+        </div>
+        <div class="panel">
+          <h3>My total bonuses from a battle report (%)</h3>
+          <div class="scroll"><table id="report"></table></div>
+          <p class="muted small">Copy these from "Bonus Details". When you change your gear or charm levels, these totals follow. Enter a new report now and then, because research and heroes also change them.</p>
+          <h3 class="sub">Importance (%)</h3>
+          <div id="importance" class="fields"></div>
         </div>
         <div class="panel wide">
-          <h3>Next gear upgrades (in order)</h3>
-          <div class="scroll"><table id="gear"></table></div>
-          <button id="add-gear-level" class="add-level" type="button">Add level</button>
+          <h3>My gear and charms now</h3>
+          <div id="pieces" class="pieces"></div>
+        </div>
+        <div class="panel wide">
+          <div class="section-head">
+            <h3>Next gear upgrades</h3>
+            <div id="gear-mode" class="segmented" role="group" aria-label="How to pick gear upgrades"></div>
+          </div>
+          <p id="gear-hint" class="muted small"></p>
+          <div id="gear-list-box">
+            <div class="scroll"><table id="gear-list"></table></div>
+            <button id="add-gear" class="add-level" type="button">Add upgrade</button>
+          </div>
+        </div>
+        <div class="panel wide">
+          <div class="section-head">
+            <h3>Next charm upgrades</h3>
+            <div id="charm-mode" class="segmented" role="group" aria-label="How to pick charm upgrades"></div>
+          </div>
+          <p id="charm-hint" class="muted small"></p>
+          <div id="charm-list-box">
+            <div class="scroll"><table id="charm-list"></table></div>
+            <button id="add-charm" class="add-level" type="button">Add upgrade</button>
+          </div>
         </div>
         <div class="panel wide">
           <h3>Exchanges</h3>
@@ -92,8 +138,22 @@
             </div>
             <p id="tg-today" class="muted small"></p>
             <p class="muted small">The page assumes that you followed each strategy since Monday. It uses that to find the tier and the cost of the next conversion. On a new day, both boxes are checked again.</p>
+            <h3 class="sub">Building</h3>
+            <div class="fields">
+              <label for="tg-speed">Construction speed boost (%) <input id="tg-speed" type="number" min="0" step="0.1"></label>
+            </div>
+            <div id="tg-bonuses" class="fields bonuses"></div>
+            <p class="muted small">Do not include the bonuses that you check here in your speed boost. <span id="tg-speed-total"></span></p>
           </div>
         </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Costs of the goals</h2>
+        </div>
+        <p class="muted">From every building at TG8. The build time uses your construction speed boost, with one building after the other and without speedups.</p>
+        <div class="panel"><div class="scroll"><table id="tg-goal-costs"></table></div></div>
       </section>
 
       <section>
@@ -131,6 +191,8 @@
   </main>
 
   <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="planner.js"></script>
   <script src="solver.js"></script>
   <script src="app.js"></script>
   <script src="tg.js"></script>

@@ -82,7 +82,7 @@
     const defaults = () => ({
         tg: P.owned.tg, ttg: P.owned.ttg, income: P.dailyIncome,
         goalTg: P.goal.tg, goalTtg: P.goal.ttg,
-        incomeIn: true, convDone: true, view: P.strategies[0].id,
+        speed: P.constructionSpeed, bonuses: [], incomeIn: true, convDone: true, view: P.strategies[0].id,
     });
 
     function loadFromLocalStorage() {
@@ -91,6 +91,8 @@
             const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
             if (saved && typeof saved === 'object') {
                 for (const k of NUM_KEYS) if (Number.isFinite(saved[k]) && saved[k] >= 0) s[k] = Math.floor(saved[k]);
+                if (Number.isFinite(saved.speed) && saved.speed >= 0) s.speed = saved.speed;
+                if (Array.isArray(saved.bonuses)) s.bonuses = P.constructionBonuses.map(b => b.id).filter(id => saved.bonuses.includes(id));
                 if (P.strategies.some(x => x.id === saved.view)) s.view = saved.view;
                 // The two checkboxes belong to the day they were saved. On a new day
                 // they go back to checked.
@@ -245,6 +247,70 @@
         return c;
     }
 
+    // ---- Costs of the goals ----------------------------------------------------
+    const RESOURCES = ['bread', 'wood', 'stone', 'iron'];
+    const TG = 4, TTG = 5, MINUTES = 6; // Places in a cost row of data.js, after the 4 resources.
+    const addCosts = rows => rows.reduce((sum, r) => sum.map((v, i) => v + r[i]), [0, 0, 0, 0, 0, 0, 0]);
+
+    // The total cost of all buildings of this goal, from TG8.
+    const goalCost = goal => addCosts(Object.entries(goal.upgrades).flatMap(([key, level]) => {
+        const { levels } = GAME_DATA.buildings[key];
+        return Object.keys(levels).filter(l => l <= level).map(l => levels[l]);
+    }));
+
+    function fmtAmount(n) {
+        const [div, unit] = n >= 1e9 ? [1e9, 'B'] : [1e6, 'M'];
+        return (n / div).toLocaleString('en-US', { maximumFractionDigits: 2 }) + unit;
+    }
+
+    // The speed boost and the active bonuses together.
+    function buildSpeed() {
+        const active = P.constructionBonuses.filter(b => storage.bonuses.includes(b.id));
+        return {
+            speed: active.reduce((sum, b) => sum + (b.speed || 0), storage.speed),
+            timeFactor: active.reduce((f, b) => f * (1 - (b.timeCut || 0) / 100), 1),
+        };
+    }
+
+    // The speed divides the base time. Then a time cut (Double Time) applies.
+    function fmtTime(baseMinutes) {
+        const { speed, timeFactor } = buildSpeed();
+        const m = Math.round(baseMinutes * timeFactor / (1 + speed / 100));
+        return Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h ' + (m % 60) + 'm';
+    }
+
+    const costHead = () => el('tr', null, el('th', null, 'Goal'),
+        ...RESOURCES.map(r => {
+            const name = r[0].toUpperCase() + r.slice(1);
+            return el('th', { class: 'num' }, el('img', { src: 'icons/items/' + r + '.webp', alt: '', class: 'icon' }), name);
+        }),
+        el('th', { class: 'num' }, 'TG'), el('th', { class: 'num' }, 'TTG'), el('th', { class: 'num' }, 'Build time'));
+    const costRow = (first, c, cls) => el('tr', cls ? { class: cls } : null, el('td', null, first),
+        ...RESOURCES.map((r, i) => el('td', { class: 'num' }, fmtAmount(c[i]))),
+        el('td', { class: 'num' }, fmt(c[TG])), el('td', { class: 'num' }, fmt(c[TTG])), el('td', { class: 'num' }, fmtTime(c[MINUTES])));
+
+    function renderBonuses() {
+        $('#tg-bonuses').replaceChildren(...P.constructionBonuses.map(b => {
+            const box = el('input', { type: 'checkbox' });
+            box.checked = storage.bonuses.includes(b.id);
+            box.addEventListener('change', () => {
+                storage.bonuses = storage.bonuses.filter(id => id !== b.id).concat(box.checked ? b.id : []);
+                saveToLocalStorage();
+                renderCosts();
+            });
+            return el('label', { class: 'check' }, box, b.name + (b.speed ? ': +' + b.speed + '% speed' : ': −' + b.timeCut + '% time'));
+        }));
+    }
+
+    function renderCosts() {
+        const { speed, timeFactor } = buildSpeed();
+        $('#tg-speed-total').textContent = 'Total: +' + fmt(speed) + '% speed'
+            + (timeFactor < 1 ? ', then −' + fmt(100 * (1 - timeFactor)) + '% time.' : '.');
+        const selected = CONFIG.goals[$('#ddlTgGoal').value];
+        $('#tg-goal-costs').replaceChildren(costHead(), ...Object.values(CONFIG.goals).map(g =>
+            costRow(g.description, goalCost(g), g === selected ? 'best' : '')));
+    }
+
     function renderTimeline(res) {
         const t = $('#tg-timeline');
         t.replaceChildren(el('tr', null,
@@ -299,6 +365,7 @@
         const now = today();
         $('#tg-today').textContent = 'Today is ' + longDate(now) + '. This week started on ' + longDate(mondayOf(now)) + '.';
 
+        renderCosts();
         const results = P.strategies.map(simulate);
         const reached = results.filter(r => r.goalDate);
         const best = reached.length ? reached.reduce((a, b) => (b.goalDate < a.goalDate ? b : a)) : null;
@@ -315,6 +382,8 @@
 
     function fillInputs() {
         for (const selector in FIELDS) $(selector).value = storage[FIELDS[selector]];
+        $('#tg-speed').value = storage.speed;
+        renderBonuses();
         $('#tg-income-in').checked = storage.incomeIn;
         $('#tg-conv-done').checked = storage.convDone;
         constructSelect();
@@ -349,6 +418,11 @@
             render();
         });
     }
+    $('#tg-speed').addEventListener('input', e => {
+        storage.speed = Math.max(0, Number(e.target.value) || 0);
+        saveToLocalStorage();
+        renderCosts();
+    });
     $('#tg-income-in').addEventListener('change', e => { storage.incomeIn = e.target.checked; saveToLocalStorage(); render(); });
     $('#tg-conv-done').addEventListener('change', e => { storage.convDone = e.target.checked; saveToLocalStorage(); render(); });
     $('#tg-reset').addEventListener('click', () => {

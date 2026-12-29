@@ -1,0 +1,46 @@
+For a game there are multiple currencies, that are used to upgrade 2 different things: gear and charms.
+
+Charms take Charm Designs and Charm Books to upgrade. The cost for each upgrade is 200 Charm books and 400 Charm Designs.
+The game will let me exchange up to 1000 Charm Books for Charm Designs at a 2:1 ratio.
+
+Gear takes Satin, Threads, and Artisan Visions.
+Gear upgrades have to be executed in order, and the next gear upgrades cost:
+lvl 1: 30000 satin, 300 threads, 55 artisan visions.
+lvl 2: 30000 satin, 300 threads, 55 artisan visions.
+lvl 3: 32000 satin, 320 threads, 55 artisan visions.
+lvl 4: 32000 satin, 320 threads, 55 artisan visions.
+lvl 5: 35000 satin, 340 threads, 55 artisan visions.
+lvl 6: 35000 satin, 340 threads, 55 artisan visions.
+lvl 7: 38000 satin, 390 threads, 55 artisan visions.
+lvl 8: 38000 satin, 390 threads, 55 artisan visions.
+lvl 9: 43000 satin, 430 threads, 75 artisan visions.
+lvl 10: 43000 satin, 430 threads, 75 artisan visions.
+
+
+The game will let me exchange up to 500 Artisan Visions for Threads at a 1:3 ratio.
+The game will let me exchange up to 500 Artisan Visions for Satin at a 1:300 ratio.
+The game will let me exchange up to 50 Threads for Artisan Visions at a 10:1 ratio.
+The game will let me exchange up to 1000 Threads for Satin at a 1:50 ratio.
+
+Finally there is Dragon Essence.
+I can exchange 40 dragon essence for 20 artisan visions, up to 100 times.
+I can exchange 40 dragon essence for 100 threads, up to 100 times.
+I can exchange 40 dragon essence for 10000 satin, up to 100 times.
+I can exchange 80 dragon essence for 32 charm designs, up to 100 times.
+I can exchange 80 dragon essence for 32 charm books, up to 100 times.
+
+I currently own:
+2170 dragon essence
+1733 charm designs
+1356 charm books
+243 artisan visions
+979 threads
+105226 satin
+
+
+I want you to write an application that calculates the most efficient exchanges that will get me the highest number of upgrades. In case of a tie, favour charm upgrades over gear upgrades. Also tell me the results if I focus on charms only, or on gear only.
+
+Make the script easy to edit the number of items I currently own.
+And make it also easy to edit the cost of the future upgrades.
+
+I would prefer it if the application is written in html/css/js.
