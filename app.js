@@ -3,7 +3,6 @@
 (function () {
   'use strict';
 
-  const P = Planner;
   const NAMES = {
     dragonEssence: 'Dragon Essence',
     charmDesigns: 'Charm Designs',
@@ -21,24 +20,45 @@
   };
   const TYPE_NAMES = { infantry: 'Infantry', archer: 'Archer', cavalry: 'Cavalry' };
   const ITEM_ICONS = {
-    satin: 'satin.webp', threads: 'gilded-threads.webp', artisanVisions: 'artisans-vision.webp',
-    charmBooks: 'charm-guide.webp', charmDesigns: 'charm-design.webp',
-    warChantChests: 'war-chant-chest.png', allianceTokens: 'championship-badge.webp', relicCoins: 'relic-coin.png',
-    tidalStones: 'tidal-stone.webp', trialCrystals: 'trial-crystal.webp', winterWishes: 'winter-credit.webp',
+    satin: 'satin.webp',
+    threads: 'gilded-threads.webp',
+    artisanVisions: 'artisans-vision.webp',
+    charmBooks: 'charm-guide.webp',
+    charmDesigns: 'charm-design.webp',
+    warChantChests: 'war-chant-chest.png',
+    allianceTokens: 'championship-badge.webp',
+    relicCoins: 'relic-coin.png',
+    tidalStones: 'tidal-stone.webp',
+    trialCrystals: 'trial-crystal.webp',
+    winterWishes: 'winter-credit.webp',
   };
-  const name = k => NAMES[k] || k;
+  const itemName = item => NAMES[item] || item;
   // The same order as in the game: cavalry, infantry, archer.
   const TYPE_ORDER = ['cavalry', 'infantry', 'archer'];
   // Known items first, in this order. Other items from config.js follow.
-  const KNOWN_ORDER = ['dragonEssence', 'warChantChests', 'allianceTokens', 'relicCoins', 'tidalStones', 'trialCrystals',
-    'charmDesigns', 'charmBooks', 'artisanVisions', 'threads', 'satin', 'harvestChests'];
-  const invOrder = () => KNOWN_ORDER.filter(k => k in cfg.inventory)
-    .concat(Object.keys(cfg.inventory).filter(k => !KNOWN_ORDER.includes(k)));
+  const KNOWN_ORDER = [
+    'dragonEssence',
+    'warChantChests',
+    'allianceTokens',
+    'relicCoins',
+    'tidalStones',
+    'trialCrystals',
+    'charmDesigns',
+    'charmBooks',
+    'artisanVisions',
+    'threads',
+    'satin',
+    'harvestChests',
+  ];
+  const inventoryOrder = () =>
+    KNOWN_ORDER.filter(item => item in settings.inventory).concat(
+      Object.keys(settings.inventory).filter(item => !KNOWN_ORDER.includes(item)),
+    );
 
-  const $ = sel => document.querySelector(sel);
-  const fmt = n => n.toLocaleString('en-US');
+  const findElement = selector => document.querySelector(selector);
+  const formatNumber = number => number.toLocaleString('en-US');
   // A score difference as growth in %.
-  const grow = n => '+' + (100 * (Math.exp(n / 100) - 1)).toFixed(2) + '%';
+  const formatGrowth = score => '+' + (100 * (Math.exp(score / 100) - 1)).toFixed(2) + '%';
 
   // ---- Saved values (localStorage) ----------------------------------------
   // On load, saved values win over config.js.
@@ -47,187 +67,287 @@
   const SETUP_KEY = 'kingshotUpgrades.setup';
   const OLD_KEYS = ['kingshotUpgrades.charmLevels', 'kingshotUpgrades.gearLevels']; // From older versions.
 
-  function read(key) {
-    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  function readSaved(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || 'null');
+    } catch (error) {
+      return null;
+    }
   }
-  function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* Storage blocked. */ }
+  function writeSaved(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      /* Storage blocked. */
+    }
   }
 
   function loadInventory() {
-    const inv = structuredClone(CONFIG.inventory), saved = read(STORE_KEY);
+    const inventory = structuredClone(CONFIG.inventory),
+      saved = readSaved(STORE_KEY);
     if (saved && typeof saved === 'object') {
-      for (const k in inv) if (Number.isFinite(saved[k]) && saved[k] >= 0) inv[k] = Math.floor(saved[k]);
+      for (const item in inventory) if (Number.isFinite(saved[item]) && saved[item] >= 0) inventory[item] = Math.floor(saved[item]);
     }
-    return inv;
+    return inventory;
   }
-  const saveInventory = () => write(STORE_KEY, cfg.inventory);
+  const saveInventory = () => writeSaved(STORE_KEY, settings.inventory);
 
   // The setup: levels, importance, Infusion, modes and lists. Levels are kept
   // as names, so that they stay correct if data.js changes.
   const MODES = ['auto', 'list'];
-  const STATS = [['attack', 'Attack'], ['defense', 'Defense'], ['lethality', 'Lethality'], ['health', 'Health']];
+  const STATS = [
+    ['attack', 'Attack'],
+    ['defense', 'Defense'],
+    ['lethality', 'Lethality'],
+    ['health', 'Health'],
+  ];
   const GOALS = { strength: 'Strength', points: 'KvK points' };
   const EVENTS = [1, 2, 3, 4, 5]; // The events that the projection shows.
-  const isGear = v => P.indexOf(P.GEAR, v) >= 0, isCharm = v => P.indexOf(P.CHARMS, v) >= 0;
-  const isCount = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const isGear = name => Planner.indexOf(Planner.GEAR, name) >= 0,
+    isCharm = name => Planner.indexOf(Planner.CHARMS, name) >= 0;
+  const isCount = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 
   function loadSetup(saved) {
-    const s = structuredClone({
-      pieces: CONFIG.pieces, report: CONFIG.report, importance: CONFIG.importance, goal: CONFIG.goal, income: {}, projectEvent: 2,
-      gearMode: CONFIG.gearMode, charmMode: CONFIG.charmMode, gearList: CONFIG.gearList, charmList: CONFIG.charmList,
+    const loaded = structuredClone({
+      pieces: CONFIG.pieces,
+      report: CONFIG.report,
+      importance: CONFIG.importance,
+      goal: CONFIG.goal,
+      income: {},
+      projectEvent: 2,
+      gearMode: CONFIG.gearMode,
+      charmMode: CONFIG.charmMode,
+      gearList: CONFIG.gearList,
+      charmList: CONFIG.charmList,
     });
-    if (!saved || typeof saved !== 'object') return s;
+    if (!saved || typeof saved !== 'object') return loaded;
     // Take each saved value only when it is valid.
-    s.pieces.forEach((p, i) => {
-      const q = Array.isArray(saved.pieces) && saved.pieces[i];
-      if (!q) return;
-      if (isGear(q.gear)) p.gear = q.gear;
-      if (isCount(q.infusion, P.MAX_INFUSION)) p.infusion = q.infusion;
-      p.charms = p.charms.map((c, j) => Array.isArray(q.charms) && isCharm(q.charms[j]) ? q.charms[j] : c);
+    loaded.pieces.forEach((piece, pieceIndex) => {
+      const savedPiece = Array.isArray(saved.pieces) && saved.pieces[pieceIndex];
+      if (!savedPiece) return;
+      if (isGear(savedPiece.gear)) piece.gear = savedPiece.gear;
+      if (isCount(savedPiece.infusion, Planner.MAX_INFUSION)) piece.infusion = savedPiece.infusion;
+      piece.charms = piece.charms.map((charm, charmIndex) =>
+        Array.isArray(savedPiece.charms) && isCharm(savedPiece.charms[charmIndex]) ? savedPiece.charms[charmIndex] : charm,
+      );
     });
-    for (const t of P.TYPES) if (saved.importance && isCount(saved.importance[t], 1000)) s.importance[t] = saved.importance[t];
+    for (const troopType of Planner.TROOP_TYPES)
+      if (saved.importance && isCount(saved.importance[troopType], 1000)) loaded.importance[troopType] = saved.importance[troopType];
     // Income per event. Only the items that you typed. See incomeOf.
-    for (const k in cfg.inventory) if (saved.income && isCount(saved.income[k], 1e9)) s.income[k] = saved.income[k];
-    if (EVENTS.includes(saved.projectEvent)) s.projectEvent = saved.projectEvent;
-    for (const t of P.TYPES) for (const [k] of STATS) {
-      const v = saved.report && saved.report[t] && saved.report[t][k];
-      if (Number.isFinite(v) && v >= 0) s.report[t][k] = v;
-    }
-    if (saved.goal in GOALS) s.goal = saved.goal;
-    if (MODES.includes(saved.gearMode)) s.gearMode = saved.gearMode;
-    if (MODES.includes(saved.charmMode)) s.charmMode = saved.charmMode;
-    const n = s.pieces.length - 1;
+    for (const item in settings.inventory) if (saved.income && isCount(saved.income[item], 1e9)) loaded.income[item] = saved.income[item];
+    if (EVENTS.includes(saved.projectEvent)) loaded.projectEvent = saved.projectEvent;
+    for (const troopType of Planner.TROOP_TYPES)
+      for (const [statName] of STATS) {
+        const value = saved.report && saved.report[troopType] && saved.report[troopType][statName];
+        if (Number.isFinite(value) && value >= 0) loaded.report[troopType][statName] = value;
+      }
+    if (saved.goal in GOALS) loaded.goal = saved.goal;
+    if (MODES.includes(saved.gearMode)) loaded.gearMode = saved.gearMode;
+    if (MODES.includes(saved.charmMode)) loaded.charmMode = saved.charmMode;
+    const lastPiece = loaded.pieces.length - 1;
     if (Array.isArray(saved.gearList)) {
-      s.gearList = saved.gearList.filter(w => w && isCount(w.piece, n)
-        && (w.track === 'gear' ? isGear(w.to) : w.track === 'infusion' && isCount(w.to, P.MAX_INFUSION)));
+      loaded.gearList = saved.gearList.filter(
+        wish =>
+          wish &&
+          isCount(wish.piece, lastPiece) &&
+          (wish.track === 'gear' ? isGear(wish.to) : wish.track === 'infusion' && isCount(wish.to, Planner.MAX_INFUSION)),
+      );
     }
     if (Array.isArray(saved.charmList)) {
-      s.charmList = saved.charmList.filter(w => w && isCount(w.piece, n) && isCount(w.charm, 2) && isCharm(w.to));
+      loaded.charmList = saved.charmList.filter(
+        wish => wish && isCount(wish.piece, lastPiece) && isCount(wish.charm, 2) && isCharm(wish.to),
+      );
     }
-    return s;
+    return loaded;
   }
-  const saveSetup = () => write(SETUP_KEY, setup);
+  const saveSetup = () => writeSaved(SETUP_KEY, setup);
 
-  let cfg = structuredClone(CONFIG);
-  cfg.inventory = loadInventory();
-  let setup = loadSetup(read(SETUP_KEY));
+  let settings = structuredClone(CONFIG);
+  settings.inventory = loadInventory();
+  let setup = loadSetup(readSaved(SETUP_KEY));
 
   // ---- Setup in the form that planner.js uses ------------------------------
 
   // Piece numbers in the order of the game.
-  const pieceOrder = () => TYPE_ORDER.flatMap(t => setup.pieces.map((p, i) => i).filter(i => setup.pieces[i].type === t));
+  const pieceOrder = () =>
+    TYPE_ORDER.flatMap(troopType => setup.pieces.map((piece, index) => index).filter(index => setup.pieces[index].type === troopType));
 
-  const types = () => setup.pieces.map(p => p.type);
-  const weights = () => Object.fromEntries(P.TYPES.map(t => [t, setup.importance[t] / 100]));
-  const event = () => GAME_DATA.events.kvk;
+  const pieceTypes = () => setup.pieces.map(piece => piece.type);
+  const weights = () => Object.fromEntries(Planner.TROOP_TYPES.map(troopType => [troopType, setup.importance[troopType] / 100]));
+  const kvkEvent = () => GAME_DATA.events.kvk;
   // The bonuses that do not come from gear and charms: report minus gear and charms.
   function otherBonuses() {
-    const mine = P.statsByType(state(), types()), out = {};
-    for (const t of P.TYPES) {
-      out[t] = {};
-      for (const [k] of STATS) out[t][k] = setup.report[t][k] - mine[t][k];
+    const fromGearAndCharms = Planner.statsByType(currentState(), pieceTypes()),
+      bonuses = {};
+    for (const troopType of Planner.TROOP_TYPES) {
+      bonuses[troopType] = {};
+      for (const [statName] of STATS)
+        bonuses[troopType][statName] = setup.report[troopType][statName] - fromGearAndCharms[troopType][statName];
     }
-    return out;
+    return bonuses;
   }
-  const aim = () => ({ weight: weights(), other: otherBonuses(), event: setup.goal === 'points' ? event() : null });
-  const state = () => ({
-    gear: setup.pieces.map(p => P.indexOf(P.GEAR, p.gear)),
-    infusion: setup.pieces.map(p => p.infusion),
-    charms: setup.pieces.flatMap(p => p.charms.map(c => P.indexOf(P.CHARMS, c))),
+  const currentAim = () => ({
+    weight: weights(),
+    other: otherBonuses(),
+    event: setup.goal === 'points' ? kvkEvent() : null,
   });
-  const gearWish = w => ({ track: w.track, i: w.piece, to: w.track === 'gear' ? P.indexOf(P.GEAR, w.to) : w.to });
-  const charmWish = w => ({ track: 'charms', i: w.piece * 3 + w.charm, to: P.indexOf(P.CHARMS, w.to) });
+  const currentState = () => ({
+    gear: setup.pieces.map(piece => Planner.indexOf(Planner.GEAR, piece.gear)),
+    infusion: setup.pieces.map(piece => piece.infusion),
+    charms: setup.pieces.flatMap(piece => piece.charms.map(charm => Planner.indexOf(Planner.CHARMS, charm))),
+  });
+  const gearWish = wish => ({
+    track: wish.track,
+    index: wish.piece,
+    to: wish.track === 'gear' ? Planner.indexOf(Planner.GEAR, wish.to) : wish.to,
+  });
+  const charmWish = wish => ({
+    track: 'charms',
+    index: wish.piece * 3 + wish.charm,
+    to: Planner.indexOf(Planner.CHARMS, wish.to),
+  });
 
   // ---- Small page helpers ---------------------------------------------------
 
-  function el(tag, attrs, ...children) {
-    const e = document.createElement(tag);
-    for (const k in attrs || {}) {
-      if (k === 'class') e.className = attrs[k];
-      else e.setAttribute(k, attrs[k]);
+  function createElement(tag, attributes, ...children) {
+    const element = document.createElement(tag);
+    for (const name in attributes || {}) {
+      if (name === 'class') element.className = attributes[name];
+      else element.setAttribute(name, attributes[name]);
     }
-    for (const c of children) if (c != null) e.append(c);
-    return e;
+    for (const child of children) if (child != null) element.append(child);
+    return element;
   }
 
-  function toInt(v, min) {
-    const n = Math.floor(Number(v));
-    return Number.isFinite(n) ? Math.max(min, n) : min;
+  function toWholeNumber(value, min) {
+    const number = Math.floor(Number(value));
+    return Number.isFinite(number) ? Math.max(min, number) : min;
   }
 
-  function numInput(value, onChange, min = 0) {
-    const i = el('input', { type: 'number', min, step: 1 });
-    i.value = value;
-    i.addEventListener('input', () => { onChange(toInt(i.value, min)); schedule(); });
-    return i;
+  function numberInput(value, onChange, min = 0) {
+    const input = createElement('input', { type: 'number', min, step: 1 });
+    input.value = value;
+    input.addEventListener('input', () => {
+      onChange(toWholeNumber(input.value, min));
+      schedule();
+    });
+    return input;
   }
 
   // options: [[value, text]] or { group: [[value, text]] }.
   function select(options, value, label, onChange) {
-    const s = el('select', { 'aria-label': label });
-    const add = (box, list) => list.forEach(([v, text]) => box.append(el('option', { value: v }, text)));
-    if (Array.isArray(options)) add(s, options);
-    else for (const g in options) { const o = el('optgroup', { label: g }); add(o, options[g]); s.append(o); }
-    s.value = String(value);
-    s.addEventListener('change', () => onChange(s.value));
-    return s;
+    const dropdown = createElement('select', { 'aria-label': label });
+    const addOptions = (parent, choices) =>
+      choices.forEach(([optionValue, text]) => parent.append(createElement('option', { value: optionValue }, text)));
+    if (Array.isArray(options)) addOptions(dropdown, options);
+    else
+      for (const groupName in options) {
+        const group = createElement('optgroup', { label: groupName });
+        addOptions(group, options[groupName]);
+        dropdown.append(group);
+      }
+    dropdown.value = String(value);
+    dropdown.addEventListener('change', () => onChange(dropdown.value));
+    return dropdown;
   }
 
   // ---- Icons ------------------------------------------------------------------
 
-  const img = (src, big) => el('img', { src: 'icons/' + src, alt: '', class: 'icon' + (big ? ' big' : '') });
-  const itemIcon = k => (ITEM_ICONS[k] ? img('items/' + ITEM_ICONS[k]) : null);
-  const withIcon = k => el('span', { class: 'with-icon' }, itemIcon(k), name(k));
-  const isUseUp = k => (cfg.useUp || []).includes(k);
-  const useUpTag = k => (isUseUp(k) ? el('span', { class: 'use-up', title: 'Temporary currency (useUp in config.js)' }, 'use up') : null);
+  const iconImage = (file, isBig) => createElement('img', { src: 'icons/' + file, alt: '', class: 'icon' + (isBig ? ' big' : '') });
+  const itemIcon = item => (ITEM_ICONS[item] ? iconImage('items/' + ITEM_ICONS[item]) : null);
+  const withIcon = item => createElement('span', { class: 'with-icon' }, itemIcon(item), itemName(item));
+  const isUseUp = item => (settings.useUp || []).includes(item);
+  const useUpTag = item =>
+    isUseUp(item) ? createElement('span', { class: 'use-up', title: 'Temporary currency (useUp in config.js)' }, 'use up') : null;
 
-  function gearIcon(piece, level, big) {
-    const l = P.GEAR[level];
-    if (l.base < 0) return img('items/' + setup.pieces[piece].type + '.png', big);
-    const m = /^(\w+)(?: T(\d))? (\d)★$/.exec(GAME_DATA.gear[l.base][0]);
-    return img('gear/' + setup.pieces[piece].art + '_' + m[1].toLowerCase() + '_t' + (m[2] || 0) + '_s' + m[3] + '.webp', big);
+  function gearIcon(piece, level, isBig) {
+    const levelData = Planner.GEAR[level];
+    if (levelData.base < 0) return iconImage('items/' + setup.pieces[piece].type + '.png', isBig);
+    const match = /^(\w+)(?: T(\d))? (\d)★$/.exec(GAME_DATA.gear[levelData.base][0]);
+    return iconImage(
+      'gear/' + setup.pieces[piece].art + '_' + match[1].toLowerCase() + '_t' + (match[2] || 0) + '_s' + match[3] + '.webp',
+      isBig,
+    );
   }
   // Gear icon with the Infusion level in a badge. Level 0 has no badge.
-  const infusedIcon = (piece, level, infusion, big) => el('span', { class: 'infused' }, gearIcon(piece, level, big),
-    infusion > 0 ? el('span', { class: 'lv' }, 'Lv. ' + infusion) : '');
+  const infusedIcon = (piece, level, infusion, isBig) =>
+    createElement(
+      'span',
+      { class: 'infused' },
+      gearIcon(piece, level, isBig),
+      infusion > 0 ? createElement('span', { class: 'lv' }, 'Lv. ' + infusion) : '',
+    );
   function charmIcon(piece, level) {
-    const l = P.CHARMS[level], type = setup.pieces[piece].type;
-    if (l.base < 0) return img('items/' + type + '.png');
-    return img('charms/' + (type === 'archer' ? 'archery' : type) + '_lvl' + (l.base + 1) + '.webp');
+    const levelData = Planner.CHARMS[level],
+      type = setup.pieces[piece].type;
+    if (levelData.base < 0) return iconImage('items/' + type + '.png');
+    return iconImage('charms/' + (type === 'archer' ? 'archery' : type) + '_lvl' + (levelData.base + 1) + '.webp');
   }
 
-  const costText = cost => el('span', { class: 'costs' }, ...Object.keys(cost).filter(k => cost[k] > 0)
-    .map(k => el('span', { class: 'with-icon', title: name(k) }, itemIcon(k), fmt(cost[k]))));
+  const costText = cost =>
+    createElement(
+      'span',
+      { class: 'costs' },
+      ...Object.keys(cost)
+        .filter(item => cost[item] > 0)
+        .map(item => createElement('span', { class: 'with-icon', title: itemName(item) }, itemIcon(item), formatNumber(cost[item]))),
+    );
 
   // ---- Input forms ---------------------------------------------------------
 
   function renderInventory() {
-    $('#inventory').replaceChildren(...invOrder().map(k =>
-      el('label', null, el('span', null, withIcon(k), useUpTag(k)), numInput(cfg.inventory[k], v => { cfg.inventory[k] = v; saveInventory(); renderIncome(); }))));
+    findElement('#inventory').replaceChildren(
+      ...inventoryOrder().map(item =>
+        createElement(
+          'label',
+          null,
+          createElement('span', null, withIcon(item), useUpTag(item)),
+          numberInput(settings.inventory[item], amount => {
+            settings.inventory[item] = amount;
+            saveInventory();
+            renderIncome();
+          }),
+        ),
+      ),
+    );
   }
 
   function renderImportance() {
-    $('#importance').replaceChildren(...TYPE_ORDER.map(t =>
-      el('label', null, el('span', { class: 'with-icon' }, img('items/' + t + '.png'), TYPE_NAMES[t]),
-        numInput(setup.importance[t], v => { setup.importance[t] = Math.min(1000, v); saveSetup(); }))));
+    findElement('#importance').replaceChildren(
+      ...TYPE_ORDER.map(troopType =>
+        createElement(
+          'label',
+          null,
+          createElement('span', { class: 'with-icon' }, iconImage('items/' + troopType + '.png'), TYPE_NAMES[troopType]),
+          numberInput(setup.importance[troopType], value => {
+            setup.importance[troopType] = Math.min(1000, value);
+            saveSetup();
+          }),
+        ),
+      ),
+    );
   }
 
   // Levels of one list as dropdown options, highest useful level last.
-  const levelOptions = (list, from) => list.map((l, i) => [l.name, l.name, i]).filter(o => o[2] >= from);
+  const levelOptions = (levels, from) => levels.map((level, index) => [level.name, level.name, index]).filter(option => option[2] >= from);
   const infusionOptions = from => {
-    const o = [];
-    for (let l = from; l <= CONFIG.maxInfusion; l++) o.push([l, l === 0 ? 'None' : 'Level ' + l]);
-    return o;
+    const options = [];
+    for (let level = from; level <= CONFIG.maxInfusion; level++) options.push([level, level === 0 ? 'None' : 'Level ' + level]);
+    return options;
   };
 
   // A change of the current levels also changes what the lists can offer.
   // The totals from the battle report follow the levels.
   function levelsChanged() {
-    const old = P.statsByType(shownState, types()), now = P.statsByType(state(), types());
-    for (const t of P.TYPES) for (const [k] of STATS) {
-      setup.report[t][k] = Math.max(0, Math.round(10 * (setup.report[t][k] + now[t][k] - old[t][k])) / 10);
-    }
+    const oldStats = Planner.statsByType(shownState, pieceTypes()),
+      newStats = Planner.statsByType(currentState(), pieceTypes());
+    for (const troopType of Planner.TROOP_TYPES)
+      for (const [statName] of STATS) {
+        setup.report[troopType][statName] = Math.max(
+          0,
+          Math.round(10 * (setup.report[troopType][statName] + newStats[troopType][statName] - oldStats[troopType][statName])) / 10,
+        );
+      }
     renderReport();
     saveSetup();
     renderPieces();
@@ -238,189 +358,342 @@
 
   let shownState = null; // The levels that the page shows now.
   function renderPieces() {
-    const st = state();
-    shownState = st;
-    $('#pieces').replaceChildren(...pieceOrder().map(i => {
-      const p = setup.pieces[i];
-      return el('div', { class: 'piece' },
-        infusedIcon(i, st.gear[i], st.infusion[i], true),
-        el('div', { class: 'piece-levels' },
-          el('strong', null, p.name),
-          el('label', null, 'Level', select(levelOptions(P.GEAR, 0), p.gear, p.name + ' level', v => { p.gear = v; levelsChanged(); })),
-          el('label', null, 'Infusion', select(infusionOptions(0), p.infusion, p.name + ' Infusion', v => { p.infusion = Number(v); levelsChanged(); }))),
-        el('div', { class: 'piece-charms' }, ...p.charms.map((c, j) => el('div', null,
-          charmIcon(i, st.charms[i * 3 + j]),
-          select(levelOptions(P.CHARMS, 0), c, p.name + ' charm ' + (j + 1), v => { p.charms[j] = v; levelsChanged(); })))));
-    }));
+    const state = currentState();
+    shownState = state;
+    findElement('#pieces').replaceChildren(
+      ...pieceOrder().map(pieceIndex => {
+        const piece = setup.pieces[pieceIndex];
+        return createElement(
+          'div',
+          { class: 'piece' },
+          infusedIcon(pieceIndex, state.gear[pieceIndex], state.infusion[pieceIndex], true),
+          createElement(
+            'div',
+            { class: 'piece-levels' },
+            createElement('strong', null, piece.name),
+            createElement(
+              'label',
+              null,
+              'Level',
+              select(levelOptions(Planner.GEAR, 0), piece.gear, piece.name + ' level', value => {
+                piece.gear = value;
+                levelsChanged();
+              }),
+            ),
+            createElement(
+              'label',
+              null,
+              'Infusion',
+              select(infusionOptions(0), piece.infusion, piece.name + ' Infusion', value => {
+                piece.infusion = Number(value);
+                levelsChanged();
+              }),
+            ),
+          ),
+          createElement(
+            'div',
+            { class: 'piece-charms' },
+            ...piece.charms.map((charm, charmIndex) =>
+              createElement(
+                'div',
+                null,
+                charmIcon(pieceIndex, state.charms[pieceIndex * 3 + charmIndex]),
+                select(levelOptions(Planner.CHARMS, 0), charm, piece.name + ' charm ' + (charmIndex + 1), value => {
+                  piece.charms[charmIndex] = value;
+                  levelsChanged();
+                }),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
   }
 
   function renderStats() {
-    const s = P.statsByType(state(), types());
-    $('#my-stats').replaceChildren(
-      el('tr', null, el('th', null, 'Troops'), ...STATS.map(([, h]) => el('th', { class: 'num' }, h))),
-      ...TYPE_ORDER.map(t => el('tr', null,
-        el('td', null, img('items/' + t + '.png'), TYPE_NAMES[t]),
-        ...STATS.map(([k]) => el('td', { class: 'num' }, '+' + s[t][k].toFixed(1) + '%')))));
+    const stats = Planner.statsByType(currentState(), pieceTypes());
+    findElement('#my-stats tbody').replaceChildren(
+      ...TYPE_ORDER.map(troopType =>
+        createElement(
+          'tr',
+          null,
+          createElement('td', null, iconImage('items/' + troopType + '.png'), TYPE_NAMES[troopType]),
+          ...STATS.map(([statName]) => createElement('td', { class: 'num' }, '+' + stats[troopType][statName].toFixed(1) + '%')),
+        ),
+      ),
+    );
   }
 
   function renderReport() {
-    $('#report').replaceChildren(
-      el('tr', null, el('th', null, 'Troops'), ...STATS.map(([, h]) => el('th', null, h))),
-      ...TYPE_ORDER.map(t => el('tr', null,
-        el('td', null, img('items/' + t + '.png'), TYPE_NAMES[t]),
-        ...STATS.map(([k, h]) => {
-          const i = el('input', { type: 'number', min: 0, step: 0.1, 'aria-label': TYPE_NAMES[t] + ' ' + h });
-          i.value = setup.report[t][k];
-          i.addEventListener('input', () => { setup.report[t][k] = Math.max(0, Number(i.value) || 0); saveSetup(); schedule(); });
-          return el('td', null, i);
-        }))));
+    findElement('#report tbody').replaceChildren(
+      ...TYPE_ORDER.map(troopType =>
+        createElement(
+          'tr',
+          null,
+          createElement('td', null, iconImage('items/' + troopType + '.png'), TYPE_NAMES[troopType]),
+          ...STATS.map(([statName, heading]) => {
+            const input = createElement('input', {
+              type: 'number',
+              min: 0,
+              step: 0.1,
+              'aria-label': TYPE_NAMES[troopType] + ' ' + heading,
+            });
+            input.value = setup.report[troopType][statName];
+            input.addEventListener('input', () => {
+              setup.report[troopType][statName] = Math.max(0, Number(input.value) || 0);
+              saveSetup();
+              schedule();
+            });
+            return createElement('td', null, input);
+          }),
+        ),
+      ),
+    );
   }
 
   // ---- Goal ------------------------------------------------------------------
 
   function renderGoal() {
-    const buttons = Object.keys(GOALS).map(g => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(g === setup.goal) }, GOALS[g]);
-      b.addEventListener('click', () => { setup.goal = g; saveSetup(); renderGoal(); compute(); });
-      return b;
+    const buttons = Object.keys(GOALS).map(goal => {
+      const button = createElement('button', { type: 'button', 'aria-pressed': String(goal === setup.goal) }, GOALS[goal]);
+      button.addEventListener('click', () => {
+        setup.goal = goal;
+        saveSetup();
+        renderGoal();
+        compute();
+      });
+      return button;
     });
-    $('#goal').replaceChildren(...buttons);
-    $('#goal-hint').textContent = setup.goal === 'points'
-      ? 'Goal: the most KvK points. Importance has no effect.'
-      : 'Goal: the strongest troops in battle (attack × lethality and defense × health). KvK points have no effect.';
+    findElement('#goal').replaceChildren(...buttons);
+    findElement('#goal-hint').textContent =
+      setup.goal === 'points'
+        ? 'Goal: the most KvK points. Importance has no effect.'
+        : 'Goal: the strongest troops in battle (attack × lethality and defense × health). KvK points have no effect.';
   }
 
   // ---- Lists of next upgrades -------------------------------------------------
 
   const MODE_TEXT = {
-    auto: ['Best order', 'The page picks the upgrades with the most strength (or KvK points, see Results) for their price, in small stages. For gear, it compares normal upgrades with Infusion.'],
+    auto: [
+      'Best order',
+      'The page picks the upgrades with the most strength (or KvK points, see Results) for their price, in small stages. For gear, it compares normal upgrades with Infusion.',
+    ],
     list: ['My own list', 'The page buys the upgrades in this order, as far as your materials go. It can stop at a small stage.'],
   };
 
-  function renderMode(sel, current, set) {
-    $(sel).replaceChildren(...MODES.map(m => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(m === current) }, MODE_TEXT[m][0]);
-      b.addEventListener('click', () => { set(m); saveSetup(); renderLists(); schedule(); });
-      return b;
-    }));
+  function renderMode(selector, current, setMode) {
+    findElement(selector).replaceChildren(
+      ...MODES.map(mode => {
+        const button = createElement('button', { type: 'button', 'aria-pressed': String(mode === current) }, MODE_TEXT[mode][0]);
+        button.addEventListener('click', () => {
+          setMode(mode);
+          saveSetup();
+          renderLists();
+          schedule();
+        });
+        return button;
+      }),
+    );
   }
 
   // One table of wishes. kind: 'gear' or 'charm'.
   function renderList(kind) {
-    const gear = kind === 'gear';
-    const list = gear ? setup.gearList : setup.charmList;
-    const wishes = gear ? setup.gearList.map(gearWish) : list.map(charmWish);
-    const { rows } = P.expandList(wishes, state(), types(), aim());
-    const changed = () => { saveSetup(); renderList(kind); schedule(); };
-    const items = {};
-    pieceOrder().forEach(i => {
-      const p = setup.pieces[i];
-      items[p.name] = gear
-        ? [[i + ':gear', p.name + ' – level'], [i + ':infusion', p.name + ' – Infusion']]
-        : p.charms.map((c, j) => [i + ':' + j, p.name + ' – charm ' + (j + 1)]);
+    const isGearList = kind === 'gear';
+    const wishList = isGearList ? setup.gearList : setup.charmList;
+    const targetSteps = isGearList ? setup.gearList.map(gearWish) : wishList.map(charmWish);
+    const { rows } = Planner.expandList(targetSteps, currentState(), pieceTypes(), currentAim());
+    const changed = () => {
+      saveSetup();
+      renderList(kind);
+      schedule();
+    };
+    const upgradeChoices = {};
+    pieceOrder().forEach(pieceIndex => {
+      const piece = setup.pieces[pieceIndex];
+      upgradeChoices[piece.name] = isGearList
+        ? [
+            [pieceIndex + ':gear', piece.name + ' – level'],
+            [pieceIndex + ':infusion', piece.name + ' – Infusion'],
+          ]
+        : piece.charms.map((charm, charmIndex) => [pieceIndex + ':' + charmIndex, piece.name + ' – charm ' + (charmIndex + 1)]);
     });
 
-    const table = $('#' + kind + '-list');
-    table.replaceChildren(el('tr', null, ...['', 'Upgrade', 'From', 'To', 'Cost', ''].map(h => el('th', null, h))));
-    list.forEach((w, r) => {
-      const { from, cost } = rows[r], levels = gear ? P.GEAR : P.CHARMS;
-      const inf = w.track === 'infusion';
-      const what = select(items, w.piece + ':' + (gear ? w.track : w.charm), 'Upgrade ' + (r + 1), v => {
-        const [piece, x] = v.split(':');
-        w.piece = Number(piece);
-        if (gear) w.track = x; else w.charm = Number(x);
-        // Start with the next full level of the new choice.
-        w.to = null;
-        w.to = nextTarget(kind, w, r);
+    const tableBody = findElement('#' + kind + '-list tbody');
+    tableBody.replaceChildren();
+    wishList.forEach((wish, rowIndex) => {
+      const { from, cost } = rows[rowIndex],
+        levels = isGearList ? Planner.GEAR : Planner.CHARMS;
+      const isInfusion = wish.track === 'infusion';
+      const upgradeSelect = select(
+        upgradeChoices,
+        wish.piece + ':' + (isGearList ? wish.track : wish.charm),
+        'Upgrade ' + (rowIndex + 1),
+        value => {
+          const [piece, choice] = value.split(':');
+          wish.piece = Number(piece);
+          if (isGearList) wish.track = choice;
+          else wish.charm = Number(choice);
+          // Start with the next full level of the new choice.
+          wish.to = null;
+          wish.to = nextTarget(kind, wish, rowIndex);
+          changed();
+        },
+      );
+      const options = isInfusion ? infusionOptions(from + 1) : levelOptions(levels, from + 1);
+      const reached = targetSteps[rowIndex].to <= from;
+      if (reached) options.unshift([wish.to, (isInfusion ? 'Level ' : '') + wish.to]);
+      const targetSelect = select(options, wish.to, 'Target of upgrade ' + (rowIndex + 1), value => {
+        wish.to = isInfusion ? Number(value) : value;
         changed();
       });
-      const options = inf ? infusionOptions(from + 1) : levelOptions(levels, from + 1);
-      const reached = wishes[r].to <= from;
-      if (reached) options.unshift([w.to, (inf ? 'Level ' : '') + w.to]);
-      const to = select(options, w.to, 'Target of upgrade ' + (r + 1), v => { w.to = inf ? Number(v) : v; changed(); });
-      const button = (text, label, onClick) => {
-        const b = el('button', { type: 'button', title: label, 'aria-label': label + ' ' + (r + 1) }, text);
-        b.addEventListener('click', () => { onClick(); changed(); });
-        return b;
+      const makeButton = (text, label, onClick) => {
+        const button = createElement('button', { type: 'button', title: label, 'aria-label': label + ' ' + (rowIndex + 1) }, text);
+        button.addEventListener('click', () => {
+          onClick();
+          changed();
+        });
+        return button;
       };
-      const up = button('↑', 'Move up', () => { list.splice(r - 1, 0, list.splice(r, 1)[0]); });
-      up.disabled = r === 0;
+      const upButton = makeButton('↑', 'Move up', () => {
+        wishList.splice(rowIndex - 1, 0, wishList.splice(rowIndex, 1)[0]);
+      });
+      upButton.disabled = rowIndex === 0;
       // Old icon → new icon. For Infusion, the badge shows the level.
-      const iconOf = level => (inf ? infusedIcon(w.piece, state().gear[w.piece], level) : gear ? gearIcon(w.piece, level) : charmIcon(w.piece, level));
-      const icons = reached ? [iconOf(from)] : [iconOf(from), '→', iconOf(wishes[r].to)];
-      table.append(el('tr', null,
-        el('td', null, el('span', { class: 'icon-step' }, ...icons)),
-        el('td', null, what),
-        el('td', null, inf ? 'Level ' + from : levels[from].name),
-        el('td', null, to),
-        el('td', null, reached ? 'Already reached' : costText(cost)),
-        el('td', null, el('span', { class: 'row-buttons' }, up, button('✕', 'Remove', () => { list.splice(r, 1); })))));
+      const iconOf = level =>
+        isInfusion
+          ? infusedIcon(wish.piece, currentState().gear[wish.piece], level)
+          : isGearList
+            ? gearIcon(wish.piece, level)
+            : charmIcon(wish.piece, level);
+      const icons = reached ? [iconOf(from)] : [iconOf(from), '→', iconOf(targetSteps[rowIndex].to)];
+      tableBody.append(
+        createElement(
+          'tr',
+          null,
+          createElement('td', null, createElement('span', { class: 'icon-step' }, ...icons)),
+          createElement('td', null, upgradeSelect),
+          createElement('td', null, isInfusion ? 'Level ' + from : levels[from].name),
+          createElement('td', null, targetSelect),
+          createElement('td', null, reached ? 'Already reached' : costText(cost)),
+          createElement(
+            'td',
+            null,
+            createElement(
+              'span',
+              { class: 'row-buttons' },
+              upButton,
+              makeButton('✕', 'Remove', () => {
+                wishList.splice(rowIndex, 1);
+              }),
+            ),
+          ),
+        ),
+      );
     });
   }
 
   // The next full level for row r, after the rows above it.
-  function nextTarget(kind, w, r) {
-    const st = state();
-    const above = kind === 'gear' ? setup.gearList.slice(0, r).map(gearWish) : setup.charmList.slice(0, r).map(charmWish);
-    for (const a of above) st[a.track][a.i] = Math.max(st[a.track][a.i], a.to);
-    if (kind === 'gear' && w.track === 'infusion') return Math.min(CONFIG.maxInfusion, st.infusion[w.piece] + 1);
-    const levels = kind === 'gear' ? P.GEAR : P.CHARMS;
-    const now = kind === 'gear' ? st.gear[w.piece] : st.charms[w.piece * 3 + w.charm];
-    const next = levels.findIndex((l, i) => i > now && l.full);
-    return levels[next < 0 ? now : next].name;
+  function nextTarget(kind, wish, rowIndex) {
+    const state = currentState();
+    const stepsAbove =
+      kind === 'gear' ? setup.gearList.slice(0, rowIndex).map(gearWish) : setup.charmList.slice(0, rowIndex).map(charmWish);
+    for (const step of stepsAbove) state[step.track][step.index] = Math.max(state[step.track][step.index], step.to);
+    if (kind === 'gear' && wish.track === 'infusion') return Math.min(CONFIG.maxInfusion, state.infusion[wish.piece] + 1);
+    const levels = kind === 'gear' ? Planner.GEAR : Planner.CHARMS;
+    const currentLevel = kind === 'gear' ? state.gear[wish.piece] : state.charms[wish.piece * 3 + wish.charm];
+    const nextFullLevel = levels.findIndex((level, index) => index > currentLevel && level.full);
+    return levels[nextFullLevel < 0 ? currentLevel : nextFullLevel].name;
   }
 
   // A new row copies the piece or charm of the last row.
   function addRow(kind) {
-    const list = kind === 'gear' ? setup.gearList : setup.charmList, last = list[list.length - 1];
-    const w = kind === 'gear'
-      ? { piece: last ? last.piece : 0, track: last ? last.track : 'gear', to: null }
-      : { piece: last ? last.piece : 0, charm: last ? last.charm : 0, to: null };
-    w.to = nextTarget(kind, w, list.length);
-    list.push(w);
+    const wishList = kind === 'gear' ? setup.gearList : setup.charmList,
+      lastWish = wishList[wishList.length - 1];
+    const wish =
+      kind === 'gear'
+        ? { piece: lastWish ? lastWish.piece : 0, track: lastWish ? lastWish.track : 'gear', to: null }
+        : { piece: lastWish ? lastWish.piece : 0, charm: lastWish ? lastWish.charm : 0, to: null };
+    wish.to = nextTarget(kind, wish, wishList.length);
+    wishList.push(wish);
     saveSetup();
     renderList(kind);
     schedule();
   }
 
   function renderLists() {
-    renderMode('#gear-mode', setup.gearMode, m => { setup.gearMode = m; });
-    renderMode('#charm-mode', setup.charmMode, m => { setup.charmMode = m; });
-    $('#gear-hint').textContent = MODE_TEXT[setup.gearMode][1];
-    $('#charm-hint').textContent = MODE_TEXT[setup.charmMode][1];
-    $('#gear-list-box').hidden = setup.gearMode !== 'list';
-    $('#charm-list-box').hidden = setup.charmMode !== 'list';
+    renderMode('#gear-mode', setup.gearMode, mode => {
+      setup.gearMode = mode;
+    });
+    renderMode('#charm-mode', setup.charmMode, mode => {
+      setup.charmMode = mode;
+    });
+    findElement('#gear-hint').textContent = MODE_TEXT[setup.gearMode][1];
+    findElement('#charm-hint').textContent = MODE_TEXT[setup.charmMode][1];
+    findElement('#gear-list-box').hidden = setup.gearMode !== 'list';
+    findElement('#charm-list-box').hidden = setup.charmMode !== 'list';
     renderList('gear');
     renderList('charm');
   }
 
   function renderExchanges() {
-    const t = $('#exchanges');
-    t.replaceChildren(el('tr', null,
-      el('th', null, 'Exchange'),
-      el('th', { class: 'num' }, 'Give'),
-      el('th', { class: 'num' }, 'Get'),
-      el('th', { class: 'num' }, 'Limit'),
-      el('th')));
-    for (const key in cfg.exchanges) {
-      const ex = cfg.exchanges[key];
-      const limitKey = ex.maxTimes != null ? 'maxTimes' : ex.maxGive != null ? 'maxGive' : null;
-      const unit = limitKey === 'maxTimes' ? 'times' : limitKey ? name(ex.from) + ' given' : '';
+    const tableBody = findElement('#exchanges tbody');
+    tableBody.replaceChildren();
+    for (const key in settings.exchanges) {
+      const exchange = settings.exchanges[key];
+      const limitKey = exchange.maxTimes != null ? 'maxTimes' : exchange.maxGive != null ? 'maxGive' : null;
+      const unit = limitKey === 'maxTimes' ? 'times' : limitKey ? itemName(exchange.from) + ' given' : '';
       const limit = limitKey
-        ? numInput(ex[limitKey], v => { ex[limitKey] = v; })
-        : el('span', { class: 'muted' }, 'No limit');
-      const multi = ex.get !== null && typeof ex.get === 'object';
+        ? numberInput(exchange[limitKey], value => {
+            exchange[limitKey] = value;
+          })
+        : createElement('span', { class: 'muted' }, 'No limit');
+      const givesSeveralItems = exchange.get !== null && typeof exchange.get === 'object';
       // An exchange that gives several items gets one input per item.
-      const get = multi
-        ? el('div', { class: 'multi-get' }, ...Object.keys(ex.get).map(k =>
-            el('label', null, name(k), numInput(ex.get[k], v => { ex.get[k] = v; }))))
-        : numInput(ex.get, v => { ex.get = v; });
-      t.append(el('tr', null,
-        el('td', null, withIcon(ex.from), ' → ', ...Object.keys(Solver.outputs(ex)).flatMap((k, i) => (i ? [' + ', withIcon(k)] : [withIcon(k)]))),
-        el('td', { class: 'num' }, numInput(ex.give, v => { ex.give = v; }, 1)),
-        el('td', { class: 'num' }, get),
-        el('td', { class: 'num' }, limit),
-        el('td', { class: 'muted' }, unit)));
+      const amountInput = givesSeveralItems
+        ? createElement(
+            'div',
+            { class: 'multi-get' },
+            ...Object.keys(exchange.get).map(item =>
+              createElement(
+                'label',
+                null,
+                itemName(item),
+                numberInput(exchange.get[item], value => {
+                  exchange.get[item] = value;
+                }),
+              ),
+            ),
+          )
+        : numberInput(exchange.get, value => {
+            exchange.get = value;
+          });
+      tableBody.append(
+        createElement(
+          'tr',
+          null,
+          createElement(
+            'td',
+            null,
+            withIcon(exchange.from),
+            ' → ',
+            ...Object.keys(Solver.outputs(exchange)).flatMap((item, index) => (index ? [' + ', withIcon(item)] : [withIcon(item)])),
+          ),
+          createElement(
+            'td',
+            { class: 'num' },
+            numberInput(
+              exchange.give,
+              value => {
+                exchange.give = value;
+              },
+              1,
+            ),
+          ),
+          createElement('td', { class: 'num' }, amountInput),
+          createElement('td', { class: 'num' }, limit),
+          createElement('td', { class: 'muted' }, unit),
+        ),
+      );
     }
   }
 
@@ -442,188 +715,351 @@
   let steps = { gear: [], charms: [] }; // Steps of the latest calculation.
 
   // The steps to try and the solver input, for these levels and this inventory.
-  // With goOn, the page continues with the best order after your own list ends.
-  function planInput(st, inventory, goOn) {
-    const t = types(), w = aim();
+  // With continueAfterList, the page continues with the best order after your own list ends.
+  function planInput(state, inventory, continueAfterList) {
+    const types = pieceTypes(),
+      aim = currentAim();
     // More steps than you can pay: each other item could also become satin.
-    const much = 3 * P.price(inventory) + 2000000;
-    const bestGear = from => P.bestGear(from, much, CONFIG.maxInfusion, t, w).steps;
-    const bestCharms = from => P.bestCharms(from, 100, t, w).steps;
-    const own = (list, best) => {
-      const { steps: first } = P.expandList(list, st, t, w);
-      return goOn ? first.concat(best(after(st, first))) : first;
+    const largeBudget = 3 * Planner.price(inventory) + 2000000;
+    const bestGear = from => Planner.bestGear(from, largeBudget, CONFIG.maxInfusion, types, aim).steps;
+    const bestCharms = from => Planner.bestCharms(from, 100, types, aim).steps;
+    const stepsFromList = (wishes, continueWith) => {
+      const { steps: listSteps } = Planner.expandList(wishes, state, types, aim);
+      return continueAfterList ? listSteps.concat(continueWith(stateAfter(state, listSteps))) : listSteps;
     };
-    const gear = (setup.gearMode === 'auto' ? bestGear(st) : own(setup.gearList.map(gearWish), bestGear)).slice(0, 600);
-    const charms = setup.charmMode === 'auto' ? bestCharms(st) : own(setup.charmList.map(charmWish), bestCharms);
-    const plain = s => ({ ...s.cost, gain: s.gain });
+    const gear = (setup.gearMode === 'auto' ? bestGear(state) : stepsFromList(setup.gearList.map(gearWish), bestGear)).slice(0, 600);
+    const charms = setup.charmMode === 'auto' ? bestCharms(state) : stepsFromList(setup.charmList.map(charmWish), bestCharms);
+    const toSolverLevel = step => ({ ...step.cost, gain: step.gain });
     return {
       steps: { gear, charms },
-      input: { inventory, savePriority: cfg.savePriority, useUp: cfg.useUp, exchanges: cfg.exchanges,
-        gearLevels: gear.map(plain), charmLevels: charms.map(plain) },
+      input: {
+        inventory,
+        savePriority: settings.savePriority,
+        useUp: settings.useUp,
+        exchanges: settings.exchanges,
+        gearLevels: gear.map(toSolverLevel),
+        charmLevels: charms.map(toSolverLevel),
+      },
     };
   }
 
   // The levels after these steps.
-  function after(st, list) {
-    const n = structuredClone(st);
-    for (const s of list) n[s.track][s.i] = s.to;
-    return n;
+  function stateAfter(state, doneSteps) {
+    const newState = structuredClone(state);
+    for (const step of doneSteps) newState[step.track][step.index] = step.to;
+    return newState;
   }
-  const boughtSteps = (all, plan) => all.gear.slice(0, plan.gear).concat(all.charms.slice(0, plan.charms));
+  const boughtSteps = (allSteps, plan) => allSteps.gear.slice(0, plan.gear).concat(allSteps.charms.slice(0, plan.charms));
 
   // ---- Results -------------------------------------------------------------
 
   // Old icon → new icon. One icon if both are the same picture.
-  const iconStep = (from, to) => el('span', { class: 'icon-step' }, from, ...(from.src === to.src ? [] : ['→', to]));
+  const iconStep = (fromIcon, toIcon) =>
+    createElement('span', { class: 'icon-step' }, fromIcon, ...(fromIcon.src === toIcon.src ? [] : ['→', toIcon]));
 
   // The bought steps, added up for each piece or charm: icons and text.
-  function bought(list) {
-    const st = state(), sum = new Map();
-    for (const s of list) {
-      const key = s.track + s.i;
-      if (!sum.has(key)) sum.set(key, { track: s.track, i: s.i, from: st[s.track][s.i], to: s.to });
-      sum.get(key).to = s.to;
+  function boughtList(purchasedSteps) {
+    const state = currentState(),
+      totals = new Map();
+    for (const step of purchasedSteps) {
+      const key = step.track + step.index;
+      if (!totals.has(key))
+        totals.set(key, {
+          track: step.track,
+          index: step.index,
+          from: state[step.track][step.index],
+          to: step.to,
+        });
+      totals.get(key).to = step.to;
     }
     const order = pieceOrder();
-    const place = b => (b.track === 'charms' ? order.indexOf(Math.floor(b.i / 3)) * 3 + b.i % 3 : order.indexOf(b.i));
-    return [...sum.values()].sort((a, b) => (b.track > a.track) - (b.track < a.track) || place(a) - place(b)).map(b => {
-      if (b.track === 'charms') {
-        const p = Math.floor(b.i / 3);
-        return el('li', null, iconStep(charmIcon(p, b.from), charmIcon(p, b.to)), setup.pieces[p].name + ' charm ' + (b.i % 3 + 1) + ': '
-          + P.CHARMS[b.from].name + ' → ' + P.CHARMS[b.to].name);
-      }
-      const inf = b.track === 'infusion';
-      return el('li', null, inf ? el('span', { class: 'icon-step' }, infusedIcon(b.i, st.gear[b.i], b.from), '→', infusedIcon(b.i, st.gear[b.i], b.to))
-        : iconStep(gearIcon(b.i, b.from), gearIcon(b.i, b.to)), setup.pieces[b.i].name + ': '
-        + (inf ? 'Infusion ' + b.from + ' → ' + b.to : P.GEAR[b.from].name + ' → ' + P.GEAR[b.to].name));
-    });
+    const positionOf = upgrade =>
+      upgrade.track === 'charms' ? order.indexOf(Math.floor(upgrade.index / 3)) * 3 + (upgrade.index % 3) : order.indexOf(upgrade.index);
+    return [...totals.values()]
+      .sort((first, second) => (second.track > first.track) - (second.track < first.track) || positionOf(first) - positionOf(second))
+      .map(upgrade => {
+        if (upgrade.track === 'charms') {
+          const pieceIndex = Math.floor(upgrade.index / 3);
+          return createElement(
+            'li',
+            null,
+            iconStep(charmIcon(pieceIndex, upgrade.from), charmIcon(pieceIndex, upgrade.to)),
+            setup.pieces[pieceIndex].name +
+              ' charm ' +
+              ((upgrade.index % 3) + 1) +
+              ': ' +
+              Planner.CHARMS[upgrade.from].name +
+              ' → ' +
+              Planner.CHARMS[upgrade.to].name,
+          );
+        }
+        const isInfusion = upgrade.track === 'infusion';
+        return createElement(
+          'li',
+          null,
+          isInfusion
+            ? createElement(
+                'span',
+                { class: 'icon-step' },
+                infusedIcon(upgrade.index, state.gear[upgrade.index], upgrade.from),
+                '→',
+                infusedIcon(upgrade.index, state.gear[upgrade.index], upgrade.to),
+              )
+            : iconStep(gearIcon(upgrade.index, upgrade.from), gearIcon(upgrade.index, upgrade.to)),
+          setup.pieces[upgrade.index].name +
+            ': ' +
+            (isInfusion
+              ? 'Infusion ' + upgrade.from + ' → ' + upgrade.to
+              : Planner.GEAR[upgrade.from].name + ' → ' + Planner.GEAR[upgrade.to].name),
+        );
+      });
   }
 
-  function card(title, plan, main, sure) {
-    const gear = steps.gear.slice(0, plan.gear), charms = steps.charms.slice(0, plan.charms);
-    const now = state();
-    const d = P.compare(now, after(now, gear.concat(charms)), types(), aim(), event());
-    const strength = grow(d.gearScore + d.charmScore) + ' strength', points = '+' + fmt(Math.round(d.points)) + ' KvK points';
+  function card(title, plan, isMain, sure) {
+    const gearSteps = steps.gear.slice(0, plan.gear),
+      charmSteps = steps.charms.slice(0, plan.charms);
+    const state = currentState();
+    const difference = Planner.compare(state, stateAfter(state, gearSteps.concat(charmSteps)), pieceTypes(), currentAim(), kvkEvent());
+    const strengthText = formatGrowth(difference.gearScore + difference.charmScore) + ' strength',
+      pointsText = '+' + formatNumber(Math.round(difference.points)) + ' KvK points';
     const byPoints = setup.goal === 'points';
-    const c = el('div', { class: 'panel card' + (main ? ' main' : '') });
-    c.append(
-      el('h3', null, title),
-      el('div', { class: 'big' }, byPoints ? points : strength),
-      el('div', { class: 'split muted' }, byPoints ? strength : points),
-      el('div', { class: 'split muted' }, 'Strength: gear ' + grow(d.gearScore) + ', charms ' + grow(d.charmScore)));
+    const cardElement = createElement('div', { class: 'panel card' + (isMain ? ' main' : '') });
+    cardElement.append(
+      createElement('h3', null, title),
+      createElement('div', { class: 'big' }, byPoints ? pointsText : strengthText),
+      createElement('div', { class: 'split muted' }, byPoints ? strengthText : pointsText),
+      createElement(
+        'div',
+        { class: 'split muted' },
+        'Strength: gear ' + formatGrowth(difference.gearScore) + ', charms ' + formatGrowth(difference.charmScore),
+      ),
+    );
     if (!plan.exact || !sure) {
-      c.append(el('div', { class: 'muted' }, 'Note: the calculation stopped early. This plan is valid, but a slightly better plan can exist.'));
+      cardElement.append(
+        createElement(
+          'div',
+          { class: 'muted' },
+          'Note: the calculation stopped early. This plan is valid, but a slightly better plan can exist.',
+        ),
+      );
     }
 
-    c.append(el('h4', null, 'Upgrades to buy'));
-    const list = bought(gear.concat(charms));
-    c.append(list.length ? el('ul', { class: 'buy' }, ...list) : el('div', { class: 'muted' }, 'None.'));
+    cardElement.append(createElement('h4', null, 'Upgrades to buy'));
+    const upgradeItems = boughtList(gearSteps.concat(charmSteps));
+    cardElement.append(
+      upgradeItems.length ? createElement('ul', { class: 'buy' }, ...upgradeItems) : createElement('div', { class: 'muted' }, 'None.'),
+    );
 
-    c.append(el('h4', null, 'Exchanges, in this order'));
+    cardElement.append(createElement('h4', null, 'Exchanges, in this order'));
     if (plan.exchanges.length === 0) {
-      c.append(el('div', { class: 'muted' }, 'No exchanges needed.'));
+      cardElement.append(createElement('div', { class: 'muted' }, 'No exchanges needed.'));
     } else {
-      const ol = el('ol');
-      for (const x of plan.exchanges) {
-        const got = Object.keys(x.get).filter(k => x.get[k] > 0);
-        ol.append(el('li', null,
-          itemIcon(x.from), fmt(x.give) + ' ' + name(x.from) + ' → ',
-          ...got.flatMap((k, i) => [i ? ' + ' : null, itemIcon(k), fmt(x.get[k]) + ' ' + name(k)]).filter(Boolean),
-          el('span', { class: 'muted' }, ' (' + fmt(x.times) + '×)')));
+      const exchangeList = createElement('ol');
+      for (const exchange of plan.exchanges) {
+        const receivedItems = Object.keys(exchange.get).filter(item => exchange.get[item] > 0);
+        exchangeList.append(
+          createElement(
+            'li',
+            null,
+            itemIcon(exchange.from),
+            formatNumber(exchange.give) + ' ' + itemName(exchange.from) + ' → ',
+            ...receivedItems
+              .flatMap((item, index) => [index ? ' + ' : null, itemIcon(item), formatNumber(exchange.get[item]) + ' ' + itemName(item)])
+              .filter(Boolean),
+            createElement('span', { class: 'muted' }, ' (' + formatNumber(exchange.times) + '×)'),
+          ),
+        );
       }
-      c.append(ol);
+      cardElement.append(exchangeList);
     }
 
-    c.append(el('h4', null, 'Left over after all upgrades'));
-    const t = el('table', null, el('tr', null,
-      el('th', null, 'Item'), el('th', { class: 'num' }, 'Now'), el('th', { class: 'num' }, 'After')));
-    for (const k of invOrder()) {
-      t.append(el('tr', null,
-        el('td', null, withIcon(k), useUpTag(k)),
-        el('td', { class: 'num' }, fmt(cfg.inventory[k])),
-        el('td', { class: 'num' }, fmt(plan.final[k]))));
+    cardElement.append(createElement('h4', null, 'Left over after all upgrades'));
+    const leftoverTable = createElement(
+      'table',
+      null,
+      createElement(
+        'tr',
+        null,
+        createElement('th', null, 'Item'),
+        createElement('th', { class: 'num' }, 'Now'),
+        createElement('th', { class: 'num' }, 'After'),
+      ),
+    );
+    for (const item of inventoryOrder()) {
+      leftoverTable.append(
+        createElement(
+          'tr',
+          null,
+          createElement('td', null, withIcon(item), useUpTag(item)),
+          createElement('td', { class: 'num' }, formatNumber(settings.inventory[item])),
+          createElement('td', { class: 'num' }, formatNumber(plan.final[item])),
+        ),
+      );
     }
-    c.append(t);
-    return c;
+    cardElement.append(leftoverTable);
+    return cardElement;
   }
 
   function renderTradeoff(rows, best) {
-    $('#tradeoff').replaceChildren(el('tr', null,
-      ...['Charm steps', 'Gear steps', setup.goal === 'points' ? 'KvK points' : 'Strength'].map(h => el('th', { class: 'num' }, h))),
-    ...rows.map(r => el('tr', r.charms === best.charms && r.gear === best.gear ? { class: 'best' } : null,
-      ...[r.charms, r.gear, setup.goal === 'points' ? '+' + fmt(Math.round(r.gain)) : grow(r.gain)].map(v => el('td', { class: 'num' }, String(v))))));
+    findElement('#tradeoff-gain').textContent = GOALS[setup.goal];
+    findElement('#tradeoff tbody').replaceChildren(
+      ...rows.map(row =>
+        createElement(
+          'tr',
+          row.charms === best.charms && row.gear === best.gear ? { class: 'best' } : null,
+          ...[row.charms, row.gear, setup.goal === 'points' ? '+' + formatNumber(Math.round(row.gain)) : formatGrowth(row.gain)].map(
+            value => createElement('td', { class: 'num' }, String(value)),
+          ),
+        ),
+      ),
+    );
   }
 
   // ---- Projection: your gear after more events ------------------------------------
 
   // What you earn before each next event: the number you typed, or else the
   // amount in "What I own". Temporary currencies do not come back.
-  const incomeDefault = k => (isUseUp(k) ? 0 : cfg.inventory[k]);
-  const incomeOf = k => (k in setup.income ? setup.income[k] : incomeDefault(k));
+  const incomeDefault = item => (isUseUp(item) ? 0 : settings.inventory[item]);
+  const incomeOf = item => (item in setup.income ? setup.income[item] : incomeDefault(item));
 
   function renderIncome() {
-    $('#income').replaceChildren(...invOrder().map(k => {
-      const i = el('input', { type: 'number', min: 0, step: 1, placeholder: incomeDefault(k) });
-      if (k in setup.income) i.value = setup.income[k];
-      i.addEventListener('input', () => {
-        if (i.value === '') delete setup.income[k]; else setup.income[k] = Math.min(1e9, toInt(i.value, 0));
-        saveSetup();
-        schedule();
-      });
-      return el('label', null, el('span', null, withIcon(k), useUpTag(k)), i);
-    }));
+    findElement('#income').replaceChildren(
+      ...inventoryOrder().map(item => {
+        const input = createElement('input', {
+          type: 'number',
+          min: 0,
+          step: 1,
+          placeholder: incomeDefault(item),
+        });
+        if (item in setup.income) input.value = setup.income[item];
+        input.addEventListener('input', () => {
+          if (input.value === '') delete setup.income[item];
+          else setup.income[item] = Math.min(1e9, toWholeNumber(input.value, 0));
+          saveSetup();
+          schedule();
+        });
+        return createElement('label', null, createElement('span', null, withIcon(item), useUpTag(item)), input);
+      }),
+    );
   }
 
-  let events = []; // events[n]: { st, sure } after event n.
+  let projectedEvents = []; // projectedEvents[number]: { state, sure } after that event.
 
   // Plan the next events one by one. Event 1 is the plan "Best mix".
   function project(plan, sure) {
-    events = [{ st: state(), sure: true }];
-    const next = (n, all, p, ok) => {
-      const st = after(events[n - 1].st, boughtSteps(all, p));
-      events[n] = { st, sure: events[n - 1].sure && ok && p.exact };
+    projectedEvents = [{ state: currentState(), sure: true }];
+    const planNext = (eventNumber, allSteps, eventPlan, eventSure) => {
+      const state = stateAfter(projectedEvents[eventNumber - 1].state, boughtSteps(allSteps, eventPlan));
+      projectedEvents[eventNumber] = {
+        state,
+        sure: projectedEvents[eventNumber - 1].sure && eventSure && eventPlan.exact,
+      };
       renderProjection();
-      if (n === EVENTS[EVENTS.length - 1]) return;
+      if (eventNumber === EVENTS[EVENTS.length - 1]) return;
       const inventory = {};
-      for (const k in cfg.inventory) inventory[k] = (isUseUp(k) ? 0 : p.final[k]) + incomeOf(k);
-      const job = planInput(st, inventory, true);
-      ask({ ...job.input, bestOnly: true }, r => next(n + 1, job.steps, r.combined, r.sure),
-        msg => { $('#project-status').textContent = 'Error: ' + msg; });
+      for (const item in settings.inventory) inventory[item] = (isUseUp(item) ? 0 : eventPlan.final[item]) + incomeOf(item);
+      const nextJob = planInput(state, inventory, true);
+      runSolver(
+        { ...nextJob.input, bestOnly: true },
+        result => planNext(eventNumber + 1, nextJob.steps, result.combined, result.sure),
+        message => {
+          findElement('#project-status').textContent = 'Error: ' + message;
+        },
+      );
     };
-    next(1, steps, plan, sure);
+    planNext(1, steps, plan, sure);
   }
 
   function renderProjection() {
-    $('#project-events').replaceChildren(...EVENTS.map(n => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(n === setup.projectEvent) }, 'After ' + n + (n === 1 ? ' event' : ' events'));
-      b.addEventListener('click', () => { setup.projectEvent = n; saveSetup(); renderProjection(); });
-      return b;
-    }));
-    const e = events[setup.projectEvent], now = state();
-    $('#project-status').textContent = !e ? 'Calculating…'
-      : e.sure ? '' : 'Note: a calculation stopped early. The real result can be slightly better.';
-    $('#projection').hidden = !e;
-    if (!e) return;
-    const { st } = e;
-    const change = (from, to) => (from === to ? to : el('span', null, from + ' → ', el('strong', null, to)));
-    const level = (list, i) => list[i].name.replace('Level ', '');
-    $('#project-pieces').replaceChildren(...pieceOrder().map(i => el('div', { class: 'piece' },
-      infusedIcon(i, st.gear[i], st.infusion[i], true),
-      el('div', { class: 'piece-levels' },
-        el('strong', null, setup.pieces[i].name),
-        el('div', null, change(level(P.GEAR, now.gear[i]), level(P.GEAR, st.gear[i]))),
-        el('div', null, 'Infusion ', change(String(now.infusion[i]), String(st.infusion[i])))),
-      el('div', { class: 'piece-charms' }, ...[0, 1, 2].map(j => i * 3 + j).map(c => el('div', null,
-        charmIcon(i, st.charms[c]),
-        el('div', null, change(level(P.CHARMS, now.charms[c]), level(P.CHARMS, st.charms[c])))))))));
+    findElement('#project-events').replaceChildren(
+      ...EVENTS.map(eventNumber => {
+        const button = createElement(
+          'button',
+          { type: 'button', 'aria-pressed': String(eventNumber === setup.projectEvent) },
+          'After ' + eventNumber + (eventNumber === 1 ? ' event' : ' events'),
+        );
+        button.addEventListener('click', () => {
+          setup.projectEvent = eventNumber;
+          saveSetup();
+          renderProjection();
+        });
+        return button;
+      }),
+    );
+    const projected = projectedEvents[setup.projectEvent],
+      current = currentState();
+    findElement('#project-status').textContent = !projected
+      ? 'Calculating…'
+      : projected.sure
+        ? ''
+        : 'Note: a calculation stopped early. The real result can be slightly better.';
+    findElement('#projection').hidden = !projected;
+    if (!projected) return;
+    const { state } = projected;
+    const change = (from, to) => (from === to ? to : createElement('span', null, from + ' → ', createElement('strong', null, to)));
+    const levelName = (levels, index) => levels[index].name.replace('Level ', '');
+    findElement('#project-pieces').replaceChildren(
+      ...pieceOrder().map(pieceIndex =>
+        createElement(
+          'div',
+          { class: 'piece' },
+          infusedIcon(pieceIndex, state.gear[pieceIndex], state.infusion[pieceIndex], true),
+          createElement(
+            'div',
+            { class: 'piece-levels' },
+            createElement('strong', null, setup.pieces[pieceIndex].name),
+            createElement(
+              'div',
+              null,
+              change(levelName(Planner.GEAR, current.gear[pieceIndex]), levelName(Planner.GEAR, state.gear[pieceIndex])),
+            ),
+            createElement('div', null, 'Infusion ', change(String(current.infusion[pieceIndex]), String(state.infusion[pieceIndex]))),
+          ),
+          createElement(
+            'div',
+            { class: 'piece-charms' },
+            ...[0, 1, 2]
+              .map(offset => pieceIndex * 3 + offset)
+              .map(charmIndex =>
+                createElement(
+                  'div',
+                  null,
+                  charmIcon(pieceIndex, state.charms[charmIndex]),
+                  createElement(
+                    'div',
+                    null,
+                    change(levelName(Planner.CHARMS, current.charms[charmIndex]), levelName(Planner.CHARMS, state.charms[charmIndex])),
+                  ),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
     // Total bonuses, as in a battle report.
-    const a = P.statsByType(now, types()), b = P.statsByType(st, types());
-    $('#project-stats').replaceChildren(
-      el('tr', null, el('th', null, 'Total bonus'), ...STATS.map(([, h]) => el('th', { class: 'num' }, h))),
-      ...TYPE_ORDER.map(t => el('tr', null,
-        el('td', null, img('items/' + t + '.png'), TYPE_NAMES[t]),
-        ...STATS.map(([k]) => el('td', { class: 'num' }, change('+' + setup.report[t][k].toFixed(1) + '%',
-          '+' + (setup.report[t][k] + b[t][k] - a[t][k]).toFixed(1) + '%'))))));
+    const currentStats = Planner.statsByType(current, pieceTypes()),
+      newStats = Planner.statsByType(state, pieceTypes());
+    findElement('#project-stats tbody').replaceChildren(
+      ...TYPE_ORDER.map(troopType =>
+        createElement(
+          'tr',
+          null,
+          createElement('td', null, iconImage('items/' + troopType + '.png'), TYPE_NAMES[troopType]),
+          ...STATS.map(([statName]) =>
+            createElement(
+              'td',
+              { class: 'num' },
+              change(
+                '+' + setup.report[troopType][statName].toFixed(1) + '%',
+                '+' +
+                  (setup.report[troopType][statName] + newStats[troopType][statName] - currentStats[troopType][statName]).toFixed(1) +
+                  '%',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ---- Calculation ---------------------------------------------------------
@@ -636,46 +1072,50 @@
   // Then the page hangs while the solver runs.
   const DEBOUNCE_MS = 1000;
 
-  let useWorker = typeof Worker === 'function' && typeof Blob === 'function'
-    && typeof URL === 'function' && typeof URL.createObjectURL === 'function';
-  let worker = null;     // The worker, kept for the next calculation.
-  let workerUrl = null;  // Blob URL of the worker code.
-  let running = false;   // True while the worker calculates.
-  let job = 0;           // Number of the latest calculation.
-  let t0 = 0;            // Start time of the latest calculation.
+  let useWorker =
+    typeof Worker === 'function' && typeof Blob === 'function' && typeof URL === 'function' && typeof URL.createObjectURL === 'function';
+  let worker = null; // The worker, kept for the next calculation.
+  let workerUrl = null; // Blob URL of the worker code.
+  let running = false; // True while the worker calculates.
+  let jobNumber = 0; // Number of the latest calculation.
+  let startTime = 0; // Start time of the latest calculation.
 
   // The worker code: the solver from solver.js, plus a message handler.
   // The page makes it from the solver source text, so no extra file must
   // load. Browsers can block worker files on a page opened from file://.
   function workerSource() {
-    return '(' + KingshotSolverModule.toString() + ')(self);\n'
-      + 'self.onmessage = function (e) {\n'
-      + '  var id = e.data.id;\n'
-      + '  try { self.postMessage({ id: id, res: Solver.solve(e.data.cfg) }); }\n'
-      + '  catch (err) { self.postMessage({ id: id, error: String((err && err.message) || err) }); }\n'
-      + '};\n';
+    return (
+      '(' +
+      KingshotSolverModule.toString() +
+      ')(self);\n' +
+      'self.onmessage = function (message) {\n' +
+      '  var id = message.data.id;\n' +
+      '  try { self.postMessage({ id: id, result: Solver.solve(message.data.input) }); }\n' +
+      '  catch (error) { self.postMessage({ id: id, error: String((error && error.message) || error) }); }\n' +
+      '};\n'
+    );
   }
 
-  let asked = null; // { done, fail }: what to do with the answer of the worker.
+  let pendingAnswer = null; // { done, fail }: what to do with the answer of the worker.
 
   function startWorker() {
     if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' }));
-    const w = new Worker(workerUrl);
-    w.onmessage = e => {
-      if (w !== worker || e.data.id !== job) return; // Result of an old calculation.
+    const newWorker = new Worker(workerUrl);
+    newWorker.onmessage = message => {
+      if (newWorker !== worker || message.data.id !== jobNumber) return; // Result of an old calculation.
       running = false;
-      if (e.data.error != null) asked.fail(e.data.error);
-      else asked.done(e.data.res);
+      if (message.data.error != null) pendingAnswer.fail(message.data.error);
+      else pendingAnswer.done(message.data.result);
     };
-    w.onerror = e => {
+    newWorker.onerror = error => {
       // The worker did not start, or it failed. Use the page from now on.
-      if (e && e.preventDefault) e.preventDefault();
-      if (w !== worker) return;
+      if (error && error.preventDefault) error.preventDefault();
+      if (newWorker !== worker) return;
       stopWorker();
       useWorker = false;
       compute();
     };
-    return w;
+    return newWorker;
   }
 
   function stopWorker() {
@@ -691,67 +1131,68 @@
 
   // Dim the results while they do not match the inputs.
   function setStale(stale) {
-    const s = $('#results-section');
-    if (stale) s.setAttribute('data-stale', '');
-    else s.removeAttribute('data-stale');
+    const section = findElement('#results-section');
+    if (stale) section.setAttribute('data-stale', '');
+    else section.removeAttribute('data-stale');
   }
 
-  function showError(msg) {
-    const err = $('#error');
-    err.textContent = 'Error: ' + msg;
-    err.hidden = false;
-    $('#status').textContent = '';
+  function showError(message) {
+    const errorBox = findElement('#error');
+    errorBox.textContent = 'Error: ' + message;
+    errorBox.hidden = false;
+    findElement('#status').textContent = '';
   }
 
-  function showResults(res) {
-    $('#results').replaceChildren(
-      card('Best mix', res.combined, true, res.sure),
-      card('Charms first, then gear', res.charmsFirst, false, res.sure),
-      card('Gear first, then charms', res.gearFirst, false, res.sure));
-    renderTradeoff(res.tradeoff, res.combined);
+  function showResults(result) {
+    findElement('#results').replaceChildren(
+      card('Best mix', result.combined, true, result.sure),
+      card('Charms first, then gear', result.charmsFirst, false, result.sure),
+      card('Gear first, then charms', result.gearFirst, false, result.sure),
+    );
+    renderTradeoff(result.tradeoff, result.combined);
     setStale(false);
-    $('#status').textContent = 'Calculated in ' + Math.round(performance.now() - t0) + ' ms.';
-    project(res.combined, res.sure);
+    findElement('#status').textContent = 'Calculated in ' + Math.round(performance.now() - startTime) + ' ms.';
+    project(result.combined, result.sure);
   }
 
   function compute() {
     clearTimeout(timer);
     cancel();
-    $('#error').hidden = true;
+    findElement('#error').hidden = true;
     setStale(true);
-    job++;
-    t0 = performance.now();
-    events = [];
+    jobNumber++;
+    startTime = performance.now();
+    projectedEvents = [];
     renderProjection();
-    $('#status').textContent = 'Calculating…';
-    const first = planInput(state(), cfg.inventory, false);
-    steps = first.steps;
-    ask(first.input, showResults, showError);
+    findElement('#status').textContent = 'Calculating…';
+    const firstJob = planInput(currentState(), settings.inventory, false);
+    steps = firstJob.steps;
+    runSolver(firstJob.input, showResults, showError);
   }
 
   // Run the solver. Then call done(result) or fail(message).
-  function ask(input, done, fail) {
+  function runSolver(input, done, fail) {
     if (useWorker) {
       try {
         if (!worker) worker = startWorker();
-        asked = { done, fail };
-        worker.postMessage({ id: job, cfg: input });
+        pendingAnswer = { done, fail };
+        worker.postMessage({ id: jobNumber, input });
         running = true;
         return;
-      } catch (e) {
+      } catch (error) {
         // No worker possible here. Use the page from now on.
         stopWorker();
         useWorker = false;
       }
     }
-    let res;
+    let result;
     try {
-      res = Solver.solve(input);
-    } catch (e) {
-      fail(e.message);
+      result = Solver.solve(input);
+    } catch (error) {
+      fail(error.message);
       return;
     }
-    done(res);
+    done(result);
   }
 
   let timer = null;
@@ -759,16 +1200,20 @@
     clearTimeout(timer);
     cancel();
     setStale(true);
-    $('#status').textContent = 'Waiting for changes to stop…';
+    findElement('#status').textContent = 'Waiting for changes to stop…';
     timer = setTimeout(compute, DEBOUNCE_MS);
   }
 
-  $('#add-gear').addEventListener('click', () => addRow('gear'));
-  $('#add-charm').addEventListener('click', () => addRow('charm'));
+  findElement('#add-gear').addEventListener('click', () => addRow('gear'));
+  findElement('#add-charm').addEventListener('click', () => addRow('charm'));
 
-  $('#reset').addEventListener('click', () => {
-    try { for (const k of [STORE_KEY, SETUP_KEY, ...OLD_KEYS]) localStorage.removeItem(k); } catch (e) { /* Storage blocked. */ }
-    cfg = structuredClone(CONFIG);
+  findElement('#reset').addEventListener('click', () => {
+    try {
+      for (const key of [STORE_KEY, SETUP_KEY, ...OLD_KEYS]) localStorage.removeItem(key);
+    } catch (error) {
+      /* Storage blocked. */
+    }
+    settings = structuredClone(CONFIG);
     setup = loadSetup(null);
     renderInputs();
     compute();

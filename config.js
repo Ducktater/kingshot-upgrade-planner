@@ -27,7 +27,6 @@ const CONFIG = {
     relicCoins:     0,       // Swordland Relic Coins
     tidalStones:    0,       // Tidal Stones
     trialCrystals:  0,       // Trial Crystals
-    //harvestChests:  0,       // Harvest Custom Chests
     winterWishes:   0,       // Winter Wishes
   },
 
@@ -49,7 +48,6 @@ const CONFIG = {
     'allianceTokens',
     //'dragonEssence',
     'warChantChests',
-    //'harvestChests',
     'relicCoins',
     'tidalStones',
     'winterWishes',
@@ -166,8 +164,8 @@ const CONFIG = {
     coinsToSatin:     { from: 'relicCoins',     to: 'satin',          give: 1,   get: 1, maxTimes: 5000 },
     coinsToThreads:   { from: 'relicCoins',     to: 'threads',        give: 100, get: 1, maxTimes: 50 },
     coinsToVisions:   { from: 'relicCoins',     to: 'artisanVisions', give: 500, get: 1, maxTimes: 30 },
-    //coinsToDesigns:   { from: 'relicCoins',     to: 'charmDesigns',   give: 500, get: 1, maxTimes: 50 },
-    //coinsToBooks:     { from: 'relicCoins',     to: 'charmBooks',     give: 500, get: 1, maxTimes: 25 },
+    coinsToDesigns:   { from: 'relicCoins',     to: 'charmDesigns',   give: 500, get: 1, maxTimes: 50 },
+    coinsToBooks:     { from: 'relicCoins',     to: 'charmBooks',     give: 500, get: 1, maxTimes: 25 },
 
     stonesToSatin:    { from: 'tidalStones',    to: 'satin',          give: 1,   get: 1, maxTimes: 2500 },
     stonesToThreads:  { from: 'tidalStones',    to: 'threads',        give: 100, get: 1, maxTimes: 25 },

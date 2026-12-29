@@ -17,146 +17,174 @@
 //          other has the bonuses of each troop type that do not come from gear
 //          and charms, in %. Without event, the best order gives the highest
 //          score. With event (a row of GAME_DATA.events), the most event points.
-(function (root) {
+(function (globalObject) {
   'use strict';
 
-  const DATA = typeof module !== 'undefined' && module.exports ? require('./data.js') : GAME_DATA;
-  const MATS = ['satin', 'threads', 'artisanVisions'];
-  const TYPES = ['infantry', 'archer', 'cavalry'];
+  const gameData = typeof module !== 'undefined' && module.exports ? require('./data.js') : GAME_DATA;
+  const MATERIALS = ['satin', 'threads', 'artisanVisions'];
+  const TROOP_TYPES = ['infantry', 'archer', 'cavalry'];
 
   // ---- Level lists -----------------------------------------------------------
   // Position 0 means "nothing yet". Each entry has the cost of the step from
   // the entry before it. Stages get a name such as "Gold T3 0★ + 2/5".
 
-  function buildList(rows, splitFrom) {
-    const list = [Object.assign({ name: 'None', cost: {}, stat: 0, points: 0, set: 0, base: -1 }, rows.first)];
-    rows.items.forEach((r, i) => {
-      const prev = list[list.length - 1];
-      const n = i >= splitFrom ? DATA.stages : 1;
-      for (let s = 1; s <= n; s++) {
+  function buildList(levelData, splitFrom) {
+    const levels = [Object.assign({ name: 'None', cost: {}, stat: 0, points: 0, set: 0, base: -1 }, levelData.first)];
+    levelData.items.forEach((row, rowIndex) => {
+      const previous = levels[levels.length - 1];
+      const stageCount = rowIndex >= splitFrom ? gameData.stages : 1;
+      for (let stage = 1; stage <= stageCount; stage++) {
         const cost = {};
-        for (const k in r.cost) cost[k] = r.cost[k] / n;
-        const done = s === n;
-        list.push({
-          name: done ? r.name : prev.name + ' + ' + s + '/' + n,
+        for (const material in row.cost) cost[material] = row.cost[material] / stageCount;
+        const isFullLevel = stage === stageCount;
+        levels.push({
+          name: isFullLevel ? row.name : previous.name + ' + ' + stage + '/' + stageCount,
           cost,
-          stat: prev.stat + (r.stat - prev.stat) * s / n,
-          points: prev.points + r.points * s / n, // Total base points.
-          set: done ? r.set : prev.set,
-          base: done ? i : i - 1, // Row in GAME_DATA, for the icon.
-          full: done,
+          stat: previous.stat + ((row.stat - previous.stat) * stage) / stageCount,
+          points: previous.points + (row.points * stage) / stageCount, // Total base points.
+          set: isFullLevel ? row.set : previous.set,
+          base: isFullLevel ? rowIndex : rowIndex - 1, // Row in GAME_DATA, for the icon.
+          full: isFullLevel,
         });
       }
     });
-    list[0].full = true;
-    return list;
+    levels[0].full = true;
+    return levels;
   }
 
-  const GEAR = buildList({
-    items: DATA.gear.map(([name, satin, threads, artisanVisions, stat, set], i) =>
-      ({ name, points: DATA.gearPoints[i], cost: { satin, threads, artisanVisions }, stat, set })),
-  }, DATA.gear.findIndex(r => r[0] === DATA.gearStagesFrom));
+  const GEAR = buildList(
+    {
+      items: gameData.gear.map(([name, satin, threads, artisanVisions, stat, set], rowIndex) => ({
+        name,
+        points: gameData.gearPoints[rowIndex],
+        cost: { satin, threads, artisanVisions },
+        stat,
+        set,
+      })),
+    },
+    gameData.gear.findIndex(row => row[0] === gameData.gearStagesFrom),
+  );
 
-  const CHARMS = buildList({
-    items: DATA.charms.map(([charmBooks, charmDesigns, stat], i) =>
-      ({ name: 'Level ' + (i + 1), points: DATA.charmPoints[i], cost: { charmBooks, charmDesigns }, stat, set: 0 })),
-  }, DATA.charmStagesFrom - 1);
+  const CHARMS = buildList(
+    {
+      items: gameData.charms.map(([charmBooks, charmDesigns, stat], rowIndex) => ({
+        name: 'Level ' + (rowIndex + 1),
+        points: gameData.charmPoints[rowIndex],
+        cost: { charmBooks, charmDesigns },
+        stat,
+        set: 0,
+      })),
+    },
+    gameData.charmStagesFrom - 1,
+  );
 
-  const MAX_INFUSION = DATA.infusionSatin.length;
+  const MAX_INFUSION = gameData.infusionSatin.length;
   function infusionCost(level) {
-    const satin = DATA.infusionSatin[level - 1];
+    const satin = gameData.infusionSatin[level - 1];
     return { satin, threads: satin / 100, artisanVisions: satin / 500 };
   }
 
-  const indexOf = (list, name) => list.findIndex(l => l.name === name);
+  const indexOf = (levels, name) => levels.findIndex(level => level.name === name);
 
   // ---- Stats -----------------------------------------------------------------
 
-  const pieceStat = (st, i) => GEAR[st.gear[i]].stat * (1 + st.infusion[i] * DATA.infusionStat / 100);
+  const pieceStat = (state, piece) => GEAR[state.gear[piece]].stat * (1 + (state.infusion[piece] * gameData.infusionStat) / 100);
 
   // The 3-piece bonus (defense) uses the third-highest tier, and the 6-piece
   // bonus (attack) the lowest tier.
-  function setBonus(st) {
-    const s = st.gear.map(g => GEAR[g].set).sort((a, b) => b - a);
-    return { defense: s[2], attack: s[5] };
+  function setBonus(state) {
+    const setBonuses = state.gear.map(level => GEAR[level].set).sort((first, second) => second - first);
+    return { defense: setBonuses[2], attack: setBonuses[5] };
   }
 
   // The part of the score that these stats give. The score is a sum of
   // logarithms, so gear (attack, defense) and charms (lethality, health) each
   // have their own part.
-  const GEAR_STATS = ['attack', 'defense'], CHARM_STATS = ['lethality', 'health'];
-  function scoreOf(stats, keys, aim) {
-    let sum = 0, all = 0;
-    for (const t of TYPES) {
-      all += aim.weight[t];
-      for (const k of keys) sum += aim.weight[t] * Math.log(1 + Math.max(0, aim.other[t][k] + stats[t][k]) / 100);
+  const GEAR_STATS = ['attack', 'defense'],
+    CHARM_STATS = ['lethality', 'health'];
+  function scoreOf(stats, statNames, aim) {
+    let sum = 0,
+      totalWeight = 0;
+    for (const troopType of TROOP_TYPES) {
+      totalWeight += aim.weight[troopType];
+      for (const statName of statNames)
+        sum += aim.weight[troopType] * Math.log(1 + Math.max(0, aim.other[troopType][statName] + stats[troopType][statName]) / 100);
     }
-    return all > 0 ? 100 * sum / (2 * all) : 0;
+    return totalWeight > 0 ? (100 * sum) / (2 * totalWeight) : 0;
   }
 
   // Event points of all gear and Infusion levels together.
-  const gearPoints = (st, event) => event.gear
-    * st.gear.reduce((sum, g, i) => sum + GEAR[g].points + DATA.infusionPoints[st.infusion[i]], 0);
+  const gearPoints = (state, event) =>
+    event.gear * state.gear.reduce((sum, level, piece) => sum + GEAR[level].points + gameData.infusionPoints[state.infusion[piece]], 0);
 
-  const charmPoints = (st, event) => event.charms * st.charms.reduce((sum, c) => sum + CHARMS[c].points, 0);
+  const charmPoints = (state, event) => event.charms * state.charms.reduce((sum, level) => sum + CHARMS[level].points, 0);
 
   // What the best order must raise: event points or score.
-  const gearWorth = (st, types, aim) => (aim.event ? gearPoints(st, aim.event) : scoreOf(statsByType(st, types), GEAR_STATS, aim));
-  const charmWorth = (st, types, aim) => (aim.event ? charmPoints(st, aim.event) : scoreOf(statsByType(st, types), CHARM_STATS, aim));
+  const gearWorth = (state, types, aim) => (aim.event ? gearPoints(state, aim.event) : scoreOf(statsByType(state, types), GEAR_STATS, aim));
+  const charmWorth = (state, types, aim) =>
+    aim.event ? charmPoints(state, aim.event) : scoreOf(statsByType(state, types), CHARM_STATS, aim);
 
   // The bonuses from gear and charms for each troop type, in %.
-  function statsByType(st, types) {
-    const set = setBonus(st), out = {};
-    for (const t of TYPES) out[t] = { attack: set.attack, defense: set.defense, lethality: 0, health: 0 };
-    types.forEach((t, i) => {
-      out[t].attack += pieceStat(st, i);
-      out[t].defense += pieceStat(st, i);
-      for (let c = i * 3; c < i * 3 + 3; c++) {
-        out[t].lethality += CHARMS[st.charms[c]].stat;
-        out[t].health += CHARMS[st.charms[c]].stat;
+  function statsByType(state, types) {
+    const bonus = setBonus(state),
+      stats = {};
+    for (const troopType of TROOP_TYPES) stats[troopType] = { attack: bonus.attack, defense: bonus.defense, lethality: 0, health: 0 };
+    types.forEach((troopType, piece) => {
+      stats[troopType].attack += pieceStat(state, piece);
+      stats[troopType].defense += pieceStat(state, piece);
+      for (let charm = piece * 3; charm < piece * 3 + 3; charm++) {
+        stats[troopType].lethality += CHARMS[state.charms[charm]].stat;
+        stats[troopType].health += CHARMS[state.charms[charm]].stat;
       }
     });
-    return out;
+    return stats;
   }
 
-  const copy = st => ({ gear: st.gear.slice(), infusion: st.infusion.slice(), charms: st.charms.slice() });
+  const copyState = state => ({
+    gear: state.gear.slice(),
+    infusion: state.infusion.slice(),
+    charms: state.charms.slice(),
+  });
 
   // ---- Steps -----------------------------------------------------------------
-  // A step: { track: 'gear' | 'infusion' | 'charms', i: piece or charm, to: level }.
+  // A step: { track: 'gear' | 'infusion' | 'charms', index: piece or charm, to: level }.
 
-  function stepCost(s) {
-    if (s.track === 'infusion') return infusionCost(s.to);
-    return (s.track === 'gear' ? GEAR : CHARMS)[s.to].cost;
+  function stepCost(step) {
+    if (step.track === 'infusion') return infusionCost(step.to);
+    return (step.track === 'gear' ? GEAR : CHARMS)[step.to].cost;
   }
 
-  // Do the step in `st`. Returns the step with its cost and its gain.
-  function apply(st, s, types, aim) {
-    const worth = s.track === 'charms' ? charmWorth : gearWorth;
-    const before = worth(st, types, aim);
-    st[s.track][s.i] = s.to;
-    return Object.assign({ cost: stepCost(s), gain: worth(st, types, aim) - before }, s);
+  // Do the step in `state`. Returns the step with its cost and its gain.
+  function applyStep(state, step, types, aim) {
+    const worth = step.track === 'charms' ? charmWorth : gearWorth;
+    const before = worth(state, types, aim);
+    state[step.track][step.index] = step.to;
+    return Object.assign({ cost: stepCost(step), gain: worth(state, types, aim) - before }, step);
   }
 
   // The score and the event points that a change of levels gives.
   function compare(from, to, types, aim, event) {
-    const score = { ...aim, event: null };
+    const strengthAim = { ...aim, event: null };
     return {
-      gearScore: gearWorth(to, types, score) - gearWorth(from, types, score),
-      charmScore: charmWorth(to, types, score) - charmWorth(from, types, score),
+      gearScore: gearWorth(to, types, strengthAim) - gearWorth(from, types, strengthAim),
+      charmScore: charmWorth(to, types, strengthAim) - charmWorth(from, types, strengthAim),
       points: gearPoints(to, event) + charmPoints(to, event) - gearPoints(from, event) - charmPoints(from, event),
     };
   }
 
-  // Turn a list of wishes [{ track, i, to }] into single steps.
+  // Turn a list of wishes [{ track, index, to }] into single steps.
   // Returns { steps, rows }. rows has the start level and the cost of each wish.
-  function expandList(list, start, types, aim) {
-    const st = copy(start), steps = [], rows = [];
-    for (const w of list) {
-      const from = st[w.track][w.i], cost = {};
-      for (let to = from + 1; to <= w.to; to++) {
-        const s = apply(st, { track: w.track, i: w.i, to }, types, aim);
-        for (const k in s.cost) cost[k] = (cost[k] || 0) + s.cost[k];
-        steps.push(s);
+  function expandList(wishes, start, types, aim) {
+    const state = copyState(start),
+      steps = [],
+      rows = [];
+    for (const wish of wishes) {
+      const from = state[wish.track][wish.index],
+        cost = {};
+      for (let to = from + 1; to <= wish.to; to++) {
+        const step = applyStep(state, { track: wish.track, index: wish.index, to }, types, aim);
+        for (const material in step.cost) cost[material] = (cost[material] || 0) + step.cost[material];
+        steps.push(step);
       }
       rows.push({ from, cost });
     }
@@ -166,71 +194,98 @@
   // One number for the price of gear steps: the amount of satin, where threads
   // count 100 and artisan visions 500. From Gold T3 on, and for Infusion, the
   // game uses (almost) exactly this ratio.
-  const price = c => Math.max(c.satin || 0, (c.threads || 0) * 100, (c.artisanVisions || 0) * 500);
+  const price = cost => Math.max(cost.satin || 0, (cost.threads || 0) * 100, (cost.artisanVisions || 0) * 500);
 
   // Best gear steps for a budget (see price). Always takes the move with the
   // highest gain for its price. A move is one step, or the steps that lift the
   // best 3 or all 6 pieces to the next set bonus.
   function bestGear(start, budget, maxInfusion, types, aim) {
-    const st = copy(start), steps = [];
+    const state = copyState(start),
+      steps = [];
     let left = budget;
     for (;;) {
-      const now = gearWorth(st, types, aim), moves = [];
-      for (let i = 0; i < st.gear.length; i++) {
-        if (st.gear[i] + 1 < GEAR.length) moves.push([{ track: 'gear', i, to: st.gear[i] + 1 }]);
-        if (st.gear[i] > 0 && st.infusion[i] < maxInfusion) moves.push([{ track: 'infusion', i, to: st.infusion[i] + 1 }]);
+      const currentWorth = gearWorth(state, types, aim),
+        moves = [];
+      for (let piece = 0; piece < state.gear.length; piece++) {
+        if (state.gear[piece] + 1 < GEAR.length) moves.push([{ track: 'gear', index: piece, to: state.gear[piece] + 1 }]);
+        if (state.gear[piece] > 0 && state.infusion[piece] < maxInfusion)
+          moves.push([{ track: 'infusion', index: piece, to: state.infusion[piece] + 1 }]);
       }
-      const order = st.gear.map((g, i) => i).sort((a, b) => st.gear[b] - st.gear[a]);
-      for (const n of [3, 6]) {
-        const tier = GEAR[st.gear[order[n - 1]]].set;
-        const goal = GEAR.findIndex(l => l.set > tier);
-        if (goal < 0) continue;
+      const piecesByLevel = state.gear.map((level, piece) => piece).sort((first, second) => state.gear[second] - state.gear[first]);
+      for (const pieceCount of [3, 6]) {
+        const tier = GEAR[state.gear[piecesByLevel[pieceCount - 1]]].set;
+        const goalLevel = GEAR.findIndex(level => level.set > tier);
+        if (goalLevel < 0) continue;
         const move = [];
-        for (const i of order.slice(0, n)) for (let to = st.gear[i] + 1; to <= goal; to++) move.push({ track: 'gear', i, to });
+        for (const piece of piecesByLevel.slice(0, pieceCount))
+          for (let to = state.gear[piece] + 1; to <= goalLevel; to++) move.push({ track: 'gear', index: piece, to });
         moves.push(move);
       }
-      let best = null, bestRate = 0;
-      for (const m of moves) {
-        const p = m.reduce((s, x) => s + price(stepCost(x)), 0);
-        if (p > left) continue;
-        const t = { gear: st.gear.slice(), infusion: st.infusion.slice(), charms: st.charms };
-        for (const x of m) t[x.track][x.i] = x.to;
-        const rate = (gearWorth(t, types, aim) - now) / p;
-        if (rate > bestRate + 1e-12) { best = m; bestRate = rate; }
+      let bestMove = null,
+        bestRate = 0;
+      for (const move of moves) {
+        const movePrice = move.reduce((sum, step) => sum + price(stepCost(step)), 0);
+        if (movePrice > left) continue;
+        const trial = { gear: state.gear.slice(), infusion: state.infusion.slice(), charms: state.charms };
+        for (const step of move) trial[step.track][step.index] = step.to;
+        const rate = (gearWorth(trial, types, aim) - currentWorth) / movePrice;
+        if (rate > bestRate + 1e-12) {
+          bestMove = move;
+          bestRate = rate;
+        }
       }
-      if (!best) break;
-      for (const x of best) {
-        const s = apply(st, x, types, aim);
-        left -= price(s.cost);
-        steps.push(s);
+      if (!bestMove) break;
+      for (const plannedStep of bestMove) {
+        const step = applyStep(state, plannedStep, types, aim);
+        left -= price(step.cost);
+        steps.push(step);
       }
     }
-    return { steps, state: st, left };
+    return { steps, state, left };
   }
 
   // Best charm steps in order: highest gain for each book and design together.
   function bestCharms(start, count, types, aim) {
-    const st = copy(start), steps = [];
+    const state = copyState(start),
+      steps = [];
     while (steps.length < count) {
-      const now = charmWorth(st, types, aim);
-      let best = null, bestRate = 0;
-      st.charms.forEach((c, i) => {
-        if (c + 1 >= CHARMS.length) return;
-        const { cost } = CHARMS[c + 1], t = { ...st, charms: st.charms.slice() };
-        t.charms[i] = c + 1;
-        const rate = (charmWorth(t, types, aim) - now) / (cost.charmBooks + cost.charmDesigns);
-        if (rate > bestRate + 1e-12) { bestRate = rate; best = { track: 'charms', i, to: c + 1 }; }
+      const currentWorth = charmWorth(state, types, aim);
+      let bestStep = null,
+        bestRate = 0;
+      state.charms.forEach((level, charm) => {
+        if (level + 1 >= CHARMS.length) return;
+        const { cost } = CHARMS[level + 1],
+          trial = { ...state, charms: state.charms.slice() };
+        trial.charms[charm] = level + 1;
+        const rate = (charmWorth(trial, types, aim) - currentWorth) / (cost.charmBooks + cost.charmDesigns);
+        if (rate > bestRate + 1e-12) {
+          bestRate = rate;
+          bestStep = { track: 'charms', index: charm, to: level + 1 };
+        }
       });
-      if (!best) break;
-      steps.push(apply(st, best, types, aim));
+      if (!bestStep) break;
+      steps.push(applyStep(state, bestStep, types, aim));
     }
-    return { steps, state: st };
+    return { steps, state };
   }
 
   const api = {
-    MATS, TYPES, GEAR, CHARMS, MAX_INFUSION, indexOf, infusionCost, stepCost, price, setBonus,
-    compare, statsByType, expandList, bestGear, bestCharms,
+    MATERIALS,
+    TROOP_TYPES,
+    GEAR,
+    CHARMS,
+    MAX_INFUSION,
+    indexOf,
+    infusionCost,
+    stepCost,
+    price,
+    setBonus,
+    compare,
+    statsByType,
+    expandList,
+    bestGear,
+    bestCharms,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Planner = api;
+  else globalObject.Planner = api;
 })(this);

@@ -30,7 +30,16 @@
       <details class="panel">
         <summary>All charm / gear mixes</summary>
         <p class="muted">For each number of charm steps: the most gear steps the remaining currencies allow. The page picks the mix with the highest gain.</p>
-        <table id="tradeoff"></table>
+        <table id="tradeoff">
+          <thead>
+            <tr>
+              <th class="num">Charm steps</th>
+              <th class="num">Gear steps</th>
+              <th class="num" id="tradeoff-gain">Strength</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </details>
     </section>
 
@@ -42,7 +51,18 @@
       <p class="muted">Your gear and charms if you buy the best mix at each monthly event. Event 1 is the plan above. <span id="project-status"></span></p>
       <div id="projection" hidden>
         <div class="panel"><div id="project-pieces" class="pieces"></div></div>
-        <div class="panel project-stats"><div class="scroll"><table id="project-stats"></table></div></div>
+        <div class="panel project-stats"><div class="scroll"><table id="project-stats">
+          <thead>
+            <tr>
+              <th>Total bonus</th>
+              <th class="num">Attack</th>
+              <th class="num">Defense</th>
+              <th class="num">Lethality</th>
+              <th class="num">Health</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table></div></div>
       </div>
       <details class="panel">
         <summary>What I earn before each next event</summary>
@@ -63,12 +83,34 @@
         </div>
         <div class="panel">
           <h3>My stats from gear and charms</h3>
-          <table id="my-stats"></table>
+          <table id="my-stats">
+            <thead>
+              <tr>
+                <th>Troops</th>
+                <th class="num">Attack</th>
+                <th class="num">Defense</th>
+                <th class="num">Lethality</th>
+                <th class="num">Health</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
           <p class="muted small">Compare these numbers with the game to check your levels.</p>
         </div>
         <div class="panel">
           <h3>My total bonuses from a battle report (%)</h3>
-          <div class="scroll"><table id="report"></table></div>
+          <div class="scroll"><table id="report">
+            <thead>
+              <tr>
+                <th>Troops</th>
+                <th>Attack</th>
+                <th>Defense</th>
+                <th>Lethality</th>
+                <th>Health</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table></div>
           <p class="muted small">Copy these from "Bonus Details". When you change your gear or charm levels, these totals follow. Enter a new report now and then, because research and heroes also change them.</p>
           <h3 class="sub">Importance (%)</h3>
           <div id="importance" class="fields"></div>
@@ -84,7 +126,19 @@
           </div>
           <p id="gear-hint" class="muted small"></p>
           <div id="gear-list-box">
-            <div class="scroll"><table id="gear-list"></table></div>
+            <div class="scroll"><table id="gear-list">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Upgrade</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Cost</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table></div>
             <button id="add-gear" class="add-level" type="button">Add upgrade</button>
           </div>
         </div>
@@ -95,13 +149,36 @@
           </div>
           <p id="charm-hint" class="muted small"></p>
           <div id="charm-list-box">
-            <div class="scroll"><table id="charm-list"></table></div>
+            <div class="scroll"><table id="charm-list">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Upgrade</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Cost</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table></div>
             <button id="add-charm" class="add-level" type="button">Add upgrade</button>
           </div>
         </div>
         <div class="panel wide">
           <h3>Exchanges</h3>
-          <div class="scroll"><table id="exchanges"></table></div>
+          <div class="scroll"><table id="exchanges">
+            <thead>
+              <tr>
+                <th>Exchange</th>
+                <th class="num">Give</th>
+                <th class="num">Get</th>
+                <th class="num">Limit</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table></div>
         </div>
       </div>
     </section>
@@ -153,7 +230,21 @@
           <h2>Costs of the goals</h2>
         </div>
         <p class="muted">From every building at TG8. The build time uses your construction speed boost, with one building after the other and without speedups.</p>
-        <div class="panel"><div class="scroll"><table id="tg-goal-costs"></table></div></div>
+        <div class="panel"><div class="scroll"><table id="tg-goal-costs">
+          <thead>
+            <tr>
+              <th>Goal</th>
+              <th class="num"><img src="icons/items/bread.webp" alt="Bread" title="Bread" class="icon"></th>
+              <th class="num"><img src="icons/items/wood.webp" alt="Wood" title="Wood" class="icon"></th>
+              <th class="num"><img src="icons/items/stone.webp" alt="Stone" title="Stone" class="icon"></th>
+              <th class="num"><img src="icons/items/iron.webp" alt="Iron" title="Iron" class="icon"></th>
+              <th class="num">TG</th>
+              <th class="num">TTG</th>
+              <th class="num">Build time</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table></div></div>
       </section>
 
       <section>
@@ -170,7 +261,21 @@
           <div id="tg-view" class="segmented" role="group" aria-label="Strategy for the timeline"></div>
         </div>
         <p id="tg-timeline-note" class="muted"></p>
-        <div class="panel"><div class="scroll"><table id="tg-timeline"></table></div></div>
+        <div class="panel"><div class="scroll"><table id="tg-timeline">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="num">Conversions</th>
+              <th class="num">TG income</th>
+              <th class="num">TG spent</th>
+              <th class="num">TTG gained</th>
+              <th class="num">TG</th>
+              <th class="num">TTG</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table></div></div>
       </section>
 
       <details class="panel">
