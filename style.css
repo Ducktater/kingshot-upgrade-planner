@@ -201,14 +201,21 @@ p.small { margin: 8px 0; }
 #report th, #report td { padding: 6px 2px; }
 #report input { width: 4.4em; padding: 4px; appearance: textfield; -moz-appearance: textfield; }
 
-/* Infusion level on a gear icon. */
+/* Infusion frame and level on a gear icon. The frame is 14% larger than the icon on each side. */
 .infused { position: relative; display: inline-flex; flex: none; }
 .infused .lv {
   position: absolute; right: -6px; bottom: -4px; padding: 0 5px; border-radius: 6px;
-  background: #5b4be0; color: #fff; font-size: 0.6rem; font-weight: 700; line-height: 1.5; white-space: nowrap;
+  background: #555; color: #fff; font-size: 0.6rem; font-weight: 700; line-height: 1.5; white-space: nowrap;
 }
-.icon.big + .lv { bottom: 2px; padding: 1px 8px; border-radius: 8px; font-size: 0.85rem; }
-.icon-step .infused { margin-right: 6px; }
+.infused .lv.green { background: #1f7a3d; }
+.infused .lv.blue { background: #2860b8; }
+.infused .lv.purple { background: #7a35b5; }
+.infused .lv.gold { background: #955800; }
+.infused .lv.red { background: #b3261e; }
+.infused.big .lv { bottom: -6px; padding: 1px 8px; border-radius: 8px; font-size: 0.85rem; }
+.infused .frame { position: absolute; inset: -14%; width: 128%; height: 128%; max-width: none; pointer-events: none; }
+.infused.framed .icon { transform: scale(0.89); clip-path: inset(1.5% round 10%); }
+.icon-step .infused { margin: 4px 6px; }
 .icon-step .infused .icon, .card ul.buy .icon-step .infused .icon { width: 40px; height: 40px; }
 #report input::-webkit-inner-spin-button, #report input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .bonuses { margin-top: 12px; }

@@ -2,6 +2,8 @@
 // Sources (read on 2026-12-29):
 //   Gear, Infusion: https://www.kingshotguide.org/calculator/governor-gear-calculator
 //   Stages, charms: https://kingshotoptimizer.com/governor-gear/references/ and /charms/references/
+//   Corrected on 2027-01-01: the costs of 7 gear levels (Gold T2 0★, Red T2 3★, T4 0★, T5 0★, T5 2★,
+//   T5 3★, T6 0★). kingshotoptimizer.com and ks-toolkit.com agree on them; kingshotguide.org differs.
 const GAME_DATA = {
   // One row per gear level: [name, satin, threads, artisan visions,
   //   total stat % (attack and defense) at this level, set bonus % of the tier].
@@ -29,7 +31,7 @@ const GAME_DATA = {
     ["Gold T1 1★", 30000, 300, 55, 69.53, 8.0],
     ["Gold T1 2★", 32000, 320, 55, 72.08, 8.0],
     ["Gold T1 3★", 35000, 340, 55, 74.63, 8.0],
-    ["Gold T2 0★", 38000, 390, 55, 77.18, 9.0],
+    ["Gold T2 0★", 38000, 360, 55, 77.18, 9.0],
     ["Gold T2 1★", 43000, 430, 75, 79.73, 9.0],
     ["Gold T2 2★", 45000, 460, 80, 82.28, 9.0],
     ["Gold T2 3★", 48000, 500, 85, 84.83, 9.0],
@@ -48,20 +50,20 @@ const GAME_DATA = {
     ["Red T2 0★", 220000, 2200, 430, 117.5, 16.5],
     ["Red T2 1★", 233000, 2330, 460, 120.0, 16.5],
     ["Red T2 2★", 247000, 2470, 490, 122.5, 16.5],
-    ["Red T2 3★", 264000, 2640, 520, 125.0, 16.5],
+    ["Red T2 3★", 262000, 2620, 520, 125.0, 16.5],
     ["Red T3 0★", 288000, 2880, 570, 127.75, 19.5],
     ["Red T3 1★", 302000, 3020, 600, 130.5, 19.5],
     ["Red T3 2★", 317000, 3170, 630, 133.25, 19.5],
     ["Red T3 3★", 333000, 3330, 660, 136.0, 19.5],
-    ["Red T4 0★", 358000, 3580, 720, 138.75, 23.0],
+    ["Red T4 0★", 366000, 3660, 730, 138.75, 23.0],
     ["Red T4 1★", 384000, 3840, 770, 141.5, 23.0],
     ["Red T4 2★", 403000, 4030, 810, 144.25, 23.0],
     ["Red T4 3★", 423000, 4230, 850, 147.0, 23.0],
-    ["Red T5 0★", 451000, 4510, 910, 150.0, 26.5],
+    ["Red T5 0★", 465000, 4650, 940, 150.0, 26.5],
     ["Red T5 1★", 479000, 4790, 970, 153.0, 26.5],
-    ["Red T5 2★", 507000, 5070, 1030, 156.0, 26.5],
-    ["Red T5 3★", 535000, 5350, 1090, 159.0, 26.5],
-    ["Red T6 0★", 548000, 5480, 1110, 162.0, 30.0],
+    ["Red T5 2★", 493000, 4930, 1000, 156.0, 26.5],
+    ["Red T5 3★", 508000, 5080, 1030, 159.0, 26.5],
+    ["Red T6 0★", 549000, 5490, 1110, 162.0, 30.0],
     ["Red T6 1★", 565000, 5650, 1140, 165.0, 30.0],
     ["Red T6 2★", 582000, 5820, 1170, 168.0, 30.0],
     ["Red T6 3★", 599000, 5990, 1210, 171.0, 30.0],
@@ -84,6 +86,23 @@ const GAME_DATA = {
     750000, 800000, 850000, 900000, 950000, 1000000, 1050000, 1100000, 1150000, 1200000,
   ],
   infusionStat: 1.5, // Each level adds this % of the piece's own stats.
+  // The frame that the game draws around a piece: [last Infusion level, color,
+  // picture in icons/infusion]. No pictures are known yet above level 50.
+  // Source: https://kingshotoptimizer.com/governor-gear/ (read on 2027-01-01)
+  infusionFrames: [
+    [5, 'green', 'frame-01.png'],
+    [10, 'green', 'frame-02.png'],
+    [15, 'green', 'frame-03.png'],
+    [20, 'blue', 'frame-04.png'],
+    [25, 'blue', 'frame-05.png'],
+    [30, 'blue', 'frame-06.png'],
+    [35, 'purple', 'frame-07.png'],
+    [40, 'purple', 'frame-08.png'],
+    [45, 'purple', 'frame-09.png'],
+    [50, 'gold', 'frame-10.png'],
+    [65, 'gold', null],
+    [100, 'red', null],
+  ],
 
   // One row per charm level (1, 2, 3 ...): [books, designs, total stat %
   //   (lethality and health)]. The game calls the books "Charm Guides".
@@ -175,6 +194,33 @@ const GAME_DATA = {
     warAcademy: { name: 'War Academy', levels: {
       9:  [360000000, 360000000, 70000000, 18000000, 567, 79, 18720],
       10: [420000000, 420000000, 80000000, 21000000, 706, 187, 28800] } },
+  },
+  // Troop training, for one troop: [bread, wood, stone, iron], and the base time
+  // in seconds. Source: kingshotoptimizer.com and ks-toolkit.com (they agree).
+  troops: {
+    t10: { seconds: 152, costs: {
+      infantry: [2788, 2091, 488, 102],
+      cavalry:  [2440, 2301, 474, 109],
+      archer:   [1743, 2579, 433, 140] } },
+    t11: { seconds: 180, costs: {
+      infantry: [6970, 5228, 1220, 253],
+      cavalry:  [6099, 5751, 1185, 271],
+      archer:   [4357, 6448, 1081, 349] } },
+    // Truegold Infantry/Cavalry/Archer Training (War Academy): % off the T11
+    // cost for each level. It does not change the training time.
+    costCutPerLevel: 5,
+    maxTrainingLevel: 10,
+    // Power of one troop at building level TG0, TG1 ... TG10. The building is the
+    // Barracks (infantry), Stable (cavalry) or Range (archers). Same sources.
+    power: {
+      t10: [66, 71, 76, 83, 88, 94, 99, 104, 110, 115, 121],
+      t11: [80, 86, 92, 100, 106, 114, 120, 126, 135, 141, 148],
+    },
+    minBuildingLevel: 5,   // T11 needs the building at TG5.
+    // KvK points. Day 4 counts troops: a promotion gives the T11 points minus the
+    // T10 points.
+    // Source: ks-toolkit.com (from the game files) and kingshotoptimizer.com.
+    kvk: { t10: 60, t11: 75 },
   },
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = GAME_DATA;

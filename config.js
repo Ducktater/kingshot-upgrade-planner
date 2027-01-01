@@ -133,8 +133,13 @@ const CONFIG = {
     booksToDesigns:   { from: 'charmBooks',     to: 'charmDesigns',   give: 2,  get: 1,     maxGive: 1000 },
     visionsToThreads: { from: 'artisanVisions', to: 'threads',        give: 1,  get: 3,     maxGive: 500 },
     visionsToSatin:   { from: 'artisanVisions', to: 'satin',          give: 1,  get: 300,   maxGive: 500 },
-    threadsToVisions: { from: 'threads',        to: 'artisanVisions', give: 10, get: 1,     maxGive: 50 },
+    // The game has 2 rates for threads and satin to visions: first 5 cheap ones, then 50 normal ones.
+    threadsToVisionsCheap: { from: 'threads',   to: 'artisanVisions', give: 5,  get: 1,     maxTimes: 5 },
+    satinToVisionsCheap:   { from: 'satin',     to: 'artisanVisions', give: 500, get: 1,    maxTimes: 5 },
+    threadsToVisions: { from: 'threads',        to: 'artisanVisions', give: 10, get: 1,     maxTimes: 50 },
     threadsToSatin:   { from: 'threads',        to: 'satin',          give: 1,  get: 50,    maxGive: 1000 },
+    satinToVisions:   { from: 'satin',          to: 'artisanVisions', give: 1000, get: 1,   maxTimes: 50 },
+    satinToThreads:   { from: 'satin',          to: 'threads',        give: 200, get: 1,    maxTimes: 500 },
 
     // essenceToVisions: { from: 'dragonEssence',  to: 'artisanVisions', give: 40, get: 20,    maxTimes: 100 },
     // essenceToThreads: { from: 'dragonEssence',  to: 'threads',        give: 40, get: 100,   maxTimes: 100 },
@@ -241,6 +246,25 @@ const CONFIG = {
       { id: 'B', name: 'Strategy B', monday: 14, otherDays: 1, extraAboveGoal: true },
       { id: 'C', name: 'Strategy C', monday: 20, otherDays: 1, extraAboveGoal: true },
       { id: 'D', name: 'Strategy D', monday: 34, otherDays: 1, extraAboveGoal: true },
+    ],
+  },
+
+  // ---- Troop training (third tab) ------------------------------------------
+  // The values on the page are saved in the browser. The values below are
+  // used only when nothing is saved, or after "Reset to config.js" on that tab.
+  troopTraining: {
+    t10:           { infantry: 0, cavalry: 0, archer: 0 },   // T10 troops you have.
+    trainingLevel: { infantry: 0, cavalry: 0, archer: 0 },   // Truegold Infantry/Cavalry/Archer Training, 0-10.
+    buildingLevel: { infantry: 8, cavalry: 8, archer: 8 },   // TG level of the Barracks, Stable and Range, 5-10.
+    trainingSpeed: 0,                                        // Your training speed, in %, without the boosts below.
+    troopSpeedups:   { days: 0, hours: 0, minutes: 0 },
+    generalSpeedups: { days: 0, hours: 0, minutes: 0 },
+
+    // The boosts with a checkbox. speed: % that is added to the training speed.
+    // Noble Advisor: 50, or 75 under a High King.
+    boosts: [
+      { id: 'king',        name: 'King boost (Mobilize)',             speed: 30 },
+      { id: 'appointment', name: 'Appointment boost (Noble Advisor)', speed: 50 },
     ],
   },
 };

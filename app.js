@@ -269,14 +269,20 @@
       isBig,
     );
   }
-  // Gear icon with the Infusion level in a badge. Level 0 has no badge.
-  const infusedIcon = (piece, level, infusion, isBig) =>
-    createElement(
-      'span',
-      { class: 'infused' },
-      gearIcon(piece, level, isBig),
-      infusion > 0 ? createElement('span', { class: 'lv' }, 'Lv. ' + infusion) : '',
-    );
+  // Gear icon with the Infusion frame of the game, and the level in a badge.
+  // Infusion level 0, or no gear: no frame and no badge.
+  function infusedIcon(piece, level, infusion, isBig) {
+    const icon = createElement('span', { class: 'infused' + (isBig ? ' big' : '') }, gearIcon(piece, level, isBig));
+    if (infusion <= 0 || Planner.GEAR[level].base < 0) return icon;
+    const [, color, picture] = GAME_DATA.infusionFrames.find(([lastLevel]) => infusion <= lastLevel);
+    icon.title = 'Infusion level ' + infusion;
+    if (picture) {
+      icon.classList.add('framed');
+      icon.append(createElement('img', { src: 'icons/infusion/' + picture, alt: '', class: 'frame' }));
+    }
+    icon.append(createElement('span', { class: 'lv ' + color }, 'Lv. ' + infusion));
+    return icon;
+  }
   function charmIcon(piece, level) {
     const levelData = Planner.CHARMS[level],
       type = setup.pieces[piece].type;

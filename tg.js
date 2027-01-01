@@ -11,6 +11,7 @@
     const TABS = [
         { button: '#tab-btn-upgrades', panel: '#tab-upgrades' },
         { button: '#tab-btn-tg', panel: '#tab-tg' },
+        { button: '#tab-btn-troops', panel: '#tab-troops' },
     ];
 
     function showTab(panelSelector) {

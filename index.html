@@ -12,6 +12,7 @@
     <nav class="tabs" role="tablist" aria-label="Planner">
       <button type="button" role="tab" id="tab-btn-upgrades" aria-controls="tab-upgrades" aria-selected="true">Upgrades</button>
       <button type="button" role="tab" id="tab-btn-tg" aria-controls="tab-tg" aria-selected="false">TG → TTG</button>
+      <button type="button" role="tab" id="tab-btn-troops" aria-controls="tab-troops" aria-selected="false">Troop training</button>
     </nav>
   </header>
 
@@ -293,6 +294,113 @@
         </ul>
       </details>
     </div>
+
+    <div id="tab-troops" role="tabpanel" aria-labelledby="tab-btn-troops" hidden>
+      <p class="muted intro">Calculates the resources and speedups to promote all your T10 troops to T11, and how many new T11 infantry you can train with the speedups that are left. Defaults come from <code>config.js</code>. The browser remembers your inputs.</p>
+
+      <section>
+        <div class="section-head">
+          <h2>Inputs</h2>
+          <button id="troops-reset" type="button">Reset to config.js</button>
+        </div>
+        <div class="inputs">
+          <div class="panel">
+            <h3>My troops</h3>
+            <div class="scroll"><table id="troops-own">
+              <thead>
+                <tr>
+                  <th>Troops</th>
+                  <th class="num">T10 troops</th>
+                  <th class="num">Truegold Training level</th>
+                  <th class="num">Building level</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table></div>
+            <p class="muted small">"Truegold Infantry Training", "Truegold Cavalry Training" and "Truegold Archer Training" are in the War Academy. Each level makes T11 training 5% cheaper. It does not make training faster.</p>
+            <p class="muted small">The building is the Barracks (infantry), Stable (cavalry) or Range (archers). Its TG level changes the power of each troop.</p>
+          </div>
+          <div class="panel">
+            <h3>My speedups</h3>
+            <div class="scroll"><table id="troops-speedups">
+              <thead>
+                <tr>
+                  <th>Speedups</th>
+                  <th class="num">Days</th>
+                  <th class="num">Hours</th>
+                  <th class="num">Minutes</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table></div>
+            <h3 class="sub">Training speed</h3>
+            <div class="fields">
+              <label for="troops-speed">Training speed (%) <input id="troops-speed" type="number" min="0" step="0.1"></label>
+            </div>
+            <div id="troops-boosts" class="fields bonuses"></div>
+            <p class="muted small">Check a boost only if your training speed above does not include it. <span id="troops-speed-total"></span></p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Results</h2>
+        </div>
+        <div id="troops-results" class="cards"></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Costs</h2>
+        </div>
+        <div class="panel"><div class="scroll"><table id="troops-costs">
+          <thead>
+            <tr>
+              <th>Training</th>
+              <th class="num">Troops</th>
+              <th class="num"><img src="icons/items/bread.webp" alt="Bread" title="Bread" class="icon"></th>
+              <th class="num"><img src="icons/items/wood.webp" alt="Wood" title="Wood" class="icon"></th>
+              <th class="num"><img src="icons/items/stone.webp" alt="Stone" title="Stone" class="icon"></th>
+              <th class="num"><img src="icons/items/iron.webp" alt="Iron" title="Iron" class="icon"></th>
+              <th class="num">Speedups</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table></div></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Power and KvK points</h2>
+        </div>
+        <p class="muted">You get these KvK points only if you train on day 4.</p>
+        <div class="panel"><div class="scroll"><table id="troops-points">
+          <thead>
+            <tr>
+              <th>Training</th>
+              <th class="num">Power</th>
+              <th class="num">KvK points (day 4)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table></div></div>
+        <p id="troops-points-note" class="warn small" hidden>You do not have enough speedups for all promotions. The power and points above are for all promotions.</p>
+      </section>
+
+      <details class="panel">
+        <summary>How the calculation works</summary>
+        <ul class="rules">
+          <li>A promotion from T10 to T11 takes the difference in base time: 180 − 152 = 28 seconds for each troop. New T11 troops take 180 seconds each.</li>
+          <li>Time = base time ÷ (1 + training speed). The boosts are added to your training speed.</li>
+          <li>Promotion cost = T11 cost, minus the Truegold Training discount, minus the full T10 cost. New T11 troops cost the T11 cost minus the discount.</li>
+          <li>The promotions use your troop speedups first. Then they use your general speedups.</li>
+          <li>Power depends on the TG level of the building. At TG8, a T11 troop has 135 power and a T10 troop has 110. So a promotion gives 25 power, and a new T11 troop gives 135.</li>
+          <li>KvK points on day 4: 75 for each new T11 troop, and 75 − 60 = 15 for each promotion.</li>
+          <li>Speedups count in full minutes. The training capacity (troops for each training order) is not included.</li>
+        </ul>
+      </details>
+    </div>
   </main>
 
   <script src="config.js"></script>
@@ -301,5 +409,6 @@
   <script src="solver.js"></script>
   <script src="app.js"></script>
   <script src="tg.js"></script>
+  <script src="troops.js"></script>
 </body>
 </html>
